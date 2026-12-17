@@ -12,7 +12,7 @@ const cv = {
 const skills = [
   { fr: 'Langages', en: 'Languages', items: ['Python', 'TypeScript', 'JavaScript', 'Java', 'SQL', 'Bash'] },
   { fr: 'Web et mobile', en: 'Web and mobile', items: ['Next.js', 'React', 'Astro', 'React Native', 'Expo', 'Tailwind', 'Three.js'] },
-  { fr: 'Data', en: 'Data', items: ['NumPy', 'XGBoost', 'Postgres', 'SQLite'] },
+  { fr: 'Data', en: 'Data', items: ['NumPy', 'scikit-learn', 'PyTorch', 'XGBoost', 'Postgres', 'BigQuery', 'SQLite'] },
   { fr: 'Outils', en: 'Tools', items: ['Git', 'Vercel', 'VS Code', 'JavaFX'] },
 ];
 ---
@@ -35,7 +35,7 @@ const skills = [
       <h2><span data-l="fr">Parcours</span><span data-l="en">Education and experience</span></h2>
       <ul class="list">
         <li><b>Télécom SudParis</b> · <span data-l="fr">cycle ingénieur : réseaux, traitement du signal, bases de données, télécoms, développement logiciel</span><span data-l="en">engineering degree: networks, signal processing, databases, telecommunications, software development</span></li>
-        <li><b>UC3M, Madrid</b> · <span data-l="fr">semestre d’échange en 2e année</span><span data-l="en">exchange semester, 2nd year</span></li>
+        <li><b>UC3M, Madrid</b> · <span data-l="fr">semestre d’échange en 2e année, cours de master : cybersécurité, calcul haute performance, ingénierie des systèmes complexes</span><span data-l="en">exchange semester in 2nd year, MSc courses: cybersecurity, high performance computing, complex systems engineering</span></li>
         <li><b>Blissim</b> · <span data-l="fr">stage Data &amp; Tools, été 2026</span><span data-l="en">Data &amp; Tools intern, summer 2026</span></li>
         <li><b><span data-l="fr">Classes préparatoires</span><span data-l="en">Preparatory classes</span></b> · <span data-l="fr">PCSI/PSI, Lycée Saint-Louis (Paris)</span><span data-l="en">PCSI/PSI (maths and physics), Lycée Saint-Louis, Paris</span></li>
         <li><b>Lycée Français de Barcelone</b> · <span data-l="fr">baccalauréat, mention très bien</span><span data-l="en">French baccalauréat, highest honours</span></li>
@@ -45,11 +45,10 @@ const skills = [
     <section class="section">
       <h2><span data-l="fr">Un parcours international</span><span data-l="en">An international path</span></h2>
       <div class="cities">
-        <div><b>Prague</b><span><span data-l="fr">0-3 ans</span><span data-l="en">age 0-3</span></span></div>
-        <div><b>Buenos Aires</b><span><span data-l="fr">3-8 ans</span><span data-l="en">age 3-8</span></span></div>
-        <div><b>Barcelona</b><span><span data-l="fr">14-18 ans</span><span data-l="en">age 14-18</span></span></div>
-        <div><b>Paris</b><span><span data-l="fr">prépa, école</span><span data-l="en">prépa, school</span></span></div>
-        <div><b>Madrid</b><span>2026</span></div>
+        <div><b><span data-l="fr">République tchèque</span><span data-l="en">Czech Republic</span></b></div>
+        <div><b><span data-l="fr">Argentine</span><span data-l="en">Argentina</span></b></div>
+        <div><b><span data-l="fr">Espagne</span><span data-l="en">Spain</span></b></div>
+        <div><b>France</b></div>
       </div>
       <p class="muted" data-l="fr">Né à Prague, j’ai grandi entre l’Argentine et l’Espagne au gré des postes de mon père, dans un environnement hispanophone et très multiculturel. S’adapter vite à un nouveau pays, une nouvelle langue et une nouvelle équipe est devenu une habitude.</p>
       <p class="muted" data-l="en">Born in Prague, I grew up between Argentina and Spain as my father’s job moved us around, in a Spanish-speaking and highly multicultural environment. Adapting quickly to a new country, language and team has become second nature.</p>
@@ -60,6 +59,7 @@ const skills = [
       <ul class="list">
         <li><b>Déclic</b> · <span data-l="fr">vice-président du club photo</span><span data-l="en">vice-president of the photography club</span></li>
         <li><b>Xtreme</b> · <span data-l="fr">logistique et événements du club outdoor, organisation d’un Bike &amp; Run entre les écoles d’IP Paris</span><span data-l="en">logistics and events for the outdoor club, organising a Bike &amp; Run race between IP Paris schools</span></li>
+        <li><b>Kryptosphère</b> · <span data-l="fr">association IA, blockchain et DeFi : formations hebdomadaires, dont le machine learning</span><span data-l="en">AI, blockchain and DeFi club: weekly training sessions, including machine learning</span></li>
       </ul>
     </section>
 
@@ -107,7 +107,7 @@ const skills = [
   .muted { color: var(--muted); max-width: 65ch; margin: 16px 0 0; }
   .cities { display: flex; flex-wrap: wrap; gap: 10px; }
   .cities > div {
-    display: flex; flex-direction: column; padding: 10px 16px; min-width: 120px;
+    display: flex; flex-direction: column; padding: 10px 16px; min-width: 0;
     background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px;
   }
   .cities b { font-size: 1rem; }
