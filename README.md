@@ -17,7 +17,8 @@ Workflow voulu : Claude modifie les fichiers directement dans ce dossier (pas de
 ## Structure
 
 - `src/pages/` : `index` (hero), `projects`, `photo`, `about`, `contact`, `lab/index`, `lab/[slug]`.
-- `src/layouts/Base.astro`, `src/components/Nav.astro` : cadre commun et navigation.
+- `src/layouts/Base.astro`, `src/components/Nav.astro` : cadre commun et navigation. Sous 820 px, les liens passent dans un menu plein écran (bouton rond à droite) ; le lien de la page courante est marqué (`aria-current`).
+- `src/pages/404.astro` : page introuvable bilingue (GitHub Pages sert `404.html`).
 - `src/components/BrushReveal.astro` : hero. Image sombre (sable noir) recouvrant un canvas qui révèle la prairie de fleurs sous le curseur (blobs procéduraux Catmull-Rom, traînée qui rétrécit, blob au repos "Move to reveal", `prefers-reduced-motion` géré).
 - `BrushReveal` accepte des props `baseLg/baseSm/revealLg/revealSm` (chemins dans `public/`) et `label`, plus `baseXl/revealXl` optionnels (pleine résolution). La taille chargée dépend des pixels réellement couverts en cover (un téléphone en portrait prend la version Xl) ; sans props, il garde les images du hero d'accueil. Variantes `heroes/ForestReveal.astro` (`public/images/lab/foret-*`) et `heroes/IceLavaReveal.astro` (`public/images/lab/glace-*`).
 - `src/components/Coin.astro` : pièce 3D three.js (Vegamon). Tranche cannelée dégradé bleu/cuivre, bump map, supersampling, repli image plate sans WebGL, statique en reduced-motion, rotation au survol/drag.
@@ -32,7 +33,7 @@ Workflow voulu : Claude modifie les fichiers directement dans ce dossier (pas de
 
 ## Cartes projets (`projects.ts`)
 
-Champs : `title, year, kind (web|android|pro|lab), description, stack, link, linkLabel`, plus les options visuelles :
+Champs : `title, year, kind (web|android|pro|course|lab), description, stack, link, linkLabel`, plus les options visuelles :
 
 - `logo` : image du logo. Avec `logoBack`, le logo devient la pièce 3D (face + dos).
 - `watermark` : grand visuel discret, coin haut droit, coupé par le bord (Mysteria : logo runique, RacketLab : `loupe-dark.svg`).
@@ -42,7 +43,7 @@ Champs : `title, year, kind (web|android|pro|lab), description, stack, link, lin
 - `background` / `backgroundAlt` : fond de carte, fondu enchaîné vers l'alt au survol (Vegamon : `card-bg-gold.webp` puis `card-bg-neon.webp`). Affichés à la largeur de la carte ; le gold est rogné sur les traits du cadre pour s'aligner avec les bords.
 - `cardBack` / `cardBackAlt` : dos de carte Vegamon dessiné en CSS (treillis, cadre, losange, "V") en filigrane coin haut droit ; palette alt au survol. Couleurs fond/treillis réelles de VGS1 et VGS2 ; les couleurs "or" (`#E0B84F`, `#7FD8FF`) sont des estimations, à remplacer par la couleur de tranche All-in de chaque série.
 
-Projets actuels : Vegamon, Mysteria, RacketLab, FIRE!, Miette (Android, sans lien, vidéo de démo), Choipo (projet pro, logo seul), Hero reveal (lab).
+Projets actuels : Digital Thread Copilot (projet de cours UC3M, vidéo de démo `dtc-demo.mp4` reprise de la soutenance, lien vers la documentation), Vegamon, Mysteria, RacketLab, FIRE!, Miette (Android, sans lien, vidéo de démo), Choipo (projet pro, logo seul), Hero reveal (lab).
 Liens : vegamon.vercel.app, mysteria-gamma.vercel.app, racketlab-two.vercel.app, fire-vert-pi.vercel.app (URL publique, l'ancienne preview était protégée par Vercel).
 
 ## Images
@@ -62,6 +63,7 @@ Formats WebP, pas de base64. Les SVG RacketLab utilisent `currentColor` ou une c
 ## Photo
 
 - Page `/photo` (bilingue) : mosaïque qui garde les formats d'origine, remplie dans l'ordre de lecture (JS : chaque photo va dans la colonne la plus courte ; colonnes CSS sans JS), visionneuse plein écran (flèches, clavier, swipe), bouton Instagram `@panoramiqe`.
+- Téléphone : 2 colonnes ; dans la visionneuse, glisser vers le bas ferme.
 - Liste dans `src/content/photos.ts` (`file`, `w`, `h`, `alt` FR/EN, `place` optionnel, `variants` optionnel : autres retouches en carrousel dans la visionneuse, pictogramme sur la vignette). L'ordre du tableau = l'ordre d'affichage.
 - Fichiers dans `public/images/photo/` : `<file>.webp` (2000 px max) + `<file>-thumb.webp` (800 px).
 - Originaux à déposer dans `photos-src/` (ignoré par git) : Claude les convertit (EXIF et GPS retirés) et remplit `photos.ts`. 37 photos en ligne (la statue en ouverture, avec 3 retouches en carrousel) (doublons écartés : `thumb_4e9`, `_MG_6153`, `thumb_323~2`).
