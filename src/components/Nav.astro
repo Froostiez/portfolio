@@ -1,6 +1,9 @@
 ---
 import { url } from '../utils';
 const { overlay = false, bilingual = false } = Astro.props;
+// Page courante (sans la base GitHub Pages) pour marquer le lien actif
+const here = Astro.url.pathname.replace(import.meta.env.BASE_URL.replace(/\/$/, ''), '').replace(/\/$/, '') || '/';
+const isHere = (href: string) => here === href || here.startsWith(href + '/');
 const links = [
   { href: '/projects', label: 'Projects' },
   { href: '/lab', label: 'Lab' },
@@ -11,14 +14,30 @@ const links = [
 <header class:list={['nav', { overlay }]}>
   <a class="logo" href={url('/')}>Ferdinand<span>.</span></a>
   <nav class="links">
-    {links.map((l) => <a href={url(l.href)}>{l.label}</a>)}
+    {links.map((l) => <a href={url(l.href)} aria-current={isHere(l.href) ? 'page' : undefined}>{l.label}</a>)}
   </nav>
   {bilingual && (
     <button class="lang" type="button" aria-label="Changer de langue / Switch language">
       <span data-v="fr">FR</span><span class="sep">/</span><span data-v="en">EN</span>
     </button>
   )}
-  <a class="pill glass contact" href={url('/contact')}>Contact</a>
+  <a class="pill glass contact" href={url('/contact')} aria-current={isHere('/contact') ? 'page' : undefined}>Contact</a>
+  <button class="burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
+    <span></span><span></span>
+  </button>
+  <!-- Menu plein écran (téléphone) -->
+  <div class="sheet" id="mobile-menu" hidden>
+    <nav class="sheet-links" aria-label="Menu">
+      <a href={url('/')} aria-current={here === '/' ? 'page' : undefined}>Home</a>
+      {links.map((l, i) => <a href={url(l.href)} style={`--i:${i + 1}`} aria-current={isHere(l.href) ? 'page' : undefined}>{l.label}</a>)}
+      <a href={url('/contact')} style={`--i:${links.length + 1}`} aria-current={isHere('/contact') ? 'page' : undefined}>Contact</a>
+    </nav>
+    <div class="sheet-foot">
+      <a href="https://github.com/Froostiez" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/ferdinand-lacroix-b0a8a21bb/" target="_blank" rel="noopener">LinkedIn</a>
+      <a href="https://www.instagram.com/panoramiqe/" target="_blank" rel="noopener">Instagram</a>
+    </div>
+  </div>
 </header>
 
 <script>
@@ -30,6 +49,24 @@ const links = [
     root.lang = next;
     try { localStorage.setItem('lang', next); } catch (e) {}
   });
+
+  // Menu téléphone
+  const burger = document.querySelector<HTMLButtonElement>('.nav .burger');
+  const sheet = document.getElementById('mobile-menu');
+  if (burger && sheet) {
+    const set = (open: boolean) => {
+      burger.setAttribute('aria-expanded', String(open));
+      document.documentElement.classList.toggle('menu-open', open);
+      if (open) { sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add('on')); }
+      else { sheet.classList.remove('on'); setTimeout(() => { if (!sheet.classList.contains('on')) sheet.hidden = true; }, 250); }
+    };
+    burger.addEventListener('click', () => set(burger.getAttribute('aria-expanded') !== 'true'));
+    sheet.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a')) set(false); });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.classList.contains('on')) { set(false); burger.focus(); } });
+    matchMedia('(min-width: 821px)').addEventListener('change', (m) => { if (m.matches) set(false); });
+    // retour arrière (bfcache) : menu fermé
+    addEventListener('pageshow', () => set(false));
+  }
 </script>
 
 <style>
@@ -43,7 +80,8 @@ const links = [
   .logo span { color: var(--pink); }
   .links { display: flex; gap: 28px; margin-right: auto; margin-left: 28px; }
   .links a { text-decoration: none; color: rgba(255,255,255,.85); font-size: .95rem; }
-  .links a:hover { color: #fff; }
+  .links a:hover, .links a[aria-current] { color: #fff; }
+  .links a[aria-current] { text-decoration: underline; text-decoration-color: var(--pink); text-underline-offset: 6px; text-decoration-thickness: 2px; }
   .contact { padding: 8px 18px; }
   .lang {
     background: none; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px;
@@ -58,5 +96,44 @@ const links = [
   .nav.overlay .logo::before, .nav.overlay .links a::before, .nav.overlay .contact::before, .nav.overlay .lang::before {
     content: ''; position: absolute; inset: -16px -14px;
   }
-  @media (max-width: 820px) { .links { display: none; } .nav { padding: 16px 18px; } .lang { margin-left: auto; } }
+  .burger, .sheet { display: none; }
+  @media (max-width: 820px) {
+    .links, .contact { display: none; }
+    .nav { padding: 14px 14px 14px 18px; gap: 10px; }
+    .lang { margin-left: auto; padding: 8px 12px; }
+    .burger {
+      display: grid; place-content: center; gap: 6px; width: 44px; height: 44px; padding: 0; position: relative; z-index: 2;
+      border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.14);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); cursor: pointer;
+    }
+    .burger span { display: block; width: 18px; height: 2px; border-radius: 2px; background: #fff; transition: transform .25s ease; }
+    .burger[aria-expanded="true"] span:first-child { transform: translateY(4px) rotate(45deg); }
+    .burger[aria-expanded="true"] span:last-child { transform: translateY(-4px) rotate(-45deg); }
+    .lang, .logo { position: relative; z-index: 2; }
+    .sheet {
+      display: flex; flex-direction: column; justify-content: space-between; position: fixed; inset: 0; z-index: 1;
+      height: 100vh; height: 100dvh; padding: 96px 24px calc(28px + env(safe-area-inset-bottom));
+      background: var(--bg);
+      opacity: 0; transition: opacity .25s ease; overscroll-behavior: contain;
+    }
+    .sheet[hidden] { display: none; }
+    .sheet.on { opacity: 1; }
+    .sheet-links { display: flex; flex-direction: column; gap: 4px; }
+    .sheet-links a {
+      font-size: clamp(2rem, 11vw, 3rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; text-decoration: none; color: rgba(255,255,255,.75);
+      padding: 4px 0; opacity: 0; transform: translateY(12px); transition: opacity .3s ease, transform .3s ease, color .2s ease;
+      transition-delay: calc(var(--i, 0) * 35ms);
+    }
+    .sheet.on .sheet-links a { opacity: 1; transform: none; }
+    .sheet-links a[aria-current] { color: #fff; }
+    .sheet-links a[aria-current]::after { content: '.'; color: var(--pink); }
+    .sheet-foot { display: flex; gap: 20px; }
+    .sheet-foot a { color: var(--muted); text-decoration: none; font-size: .95rem; padding: 8px 0; }
+    /* le menu passe au-dessus du hero et de la barre floue */
+    :global(html.menu-open) { overflow: hidden; }
+    :global(html.menu-open) .nav { z-index: 50; }
+    /* backdrop-filter sur la barre ferait du header le repère du menu fixed : on le retire pendant l'ouverture */
+    :global(html.menu-open body) .nav { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .sheet, .sheet-links a, .burger span { transition: none; } }
 </style>
