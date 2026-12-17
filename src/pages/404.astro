@@ -1,0 +1,21 @@
+---
+import Base from '../layouts/Base.astro';
+import { url } from '../utils';
+---
+<Base title="404 · Ferdinand Lacroix" bilingual>
+  <main class="page nf">
+    <p class="meta">404</p>
+    <h1><span data-l="fr">Page introuvable</span><span data-l="en">Page not found</span></h1>
+    <p class="lead" data-l="fr">Cette page n’existe pas, ou plus. Le reste du site, lui, est bien là.</p>
+    <p class="lead" data-l="en">This page doesn’t exist, or not anymore. The rest of the site is still here.</p>
+    <div class="btn-row">
+      <a class="pill solid" href={url('/')}><span data-l="fr">Accueil</span><span data-l="en">Home</span></a>
+      <a class="pill glass" href={url('/projects')}><span data-l="fr">Projets</span><span data-l="en">Projects</span></a>
+      <a class="pill glass" href={url('/lab')}>Lab</a>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .nf { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; }
+</style>

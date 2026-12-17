@@ -4,8 +4,8 @@ import Coin from '../components/Coin.astro';
 import { projects } from '../content/projects';
 import { url } from '../utils';
 
-const badge = { web: 'Web', android: 'Android', pro: 'Projet pro', lab: 'Lab' } as const;
-const badgeEn = { web: 'Web', android: 'Android', pro: 'Pro project', lab: 'Lab' } as const;
+const badge = { web: 'Web', android: 'Android', pro: 'Projet pro', course: 'Projet de cours', lab: 'Lab' } as const;
+const badgeEn = { web: 'Web', android: 'Android', pro: 'Pro project', course: 'Course project', lab: 'Lab' } as const;
 const isExternal = (l?: string) => !!l && /^https?:/.test(l);
 ---
 <Base title="Projects · Ferdinand Lacroix" bilingual>
@@ -13,7 +13,7 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Polices des sites des projets, réduites aux lettres des titres (paramètre text) -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@900&family=Saira+Stencil+One&family=Press+Start+2P&family=DM+Sans:wght@700&text=MysteriaVEGAMONFIRE!Miette.&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@900&family=Saira+Stencil+One&family=Press+Start+2P&family=DM+Sans:wght@700&family=JetBrains+Mono:wght@700&text=MysteriaVEGAMONFIRE!Miette.DigitalThreadCopilot&display=swap" />
   </Fragment>
   <main class="page">
     <h1>Projects</h1>
@@ -124,6 +124,16 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
   .t-fire { font-family: 'Press Start 2P', system-ui, sans-serif; font-weight: 400; font-size: 1.05rem; letter-spacing: 1px; color: #ff4500; text-shadow: 3px 3px 0 #3b1200; line-height: 1.6; }
   .t-miette { font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700; font-size: 1.45rem; letter-spacing: -0.03em; color: #f7efe6; }
   .t-miette .dot { color: #dc8468; }
+  .t-dtc {
+    font-family: 'JetBrains Mono', ui-monospace, Consolas, monospace; font-weight: 700; font-size: 1.08rem; letter-spacing: -0.03em; line-height: 1.5; width: fit-content; white-space: nowrap;
+    background: linear-gradient(90deg, #2bc7b2, #8590ff 55%, #ff9a52); -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .t-dtc::after { content: '_'; color: #ff9a52; -webkit-text-fill-color: #ff9a52; animation: caret 1.1s steps(1) infinite; }
+  /* filigrane du graphe : plus bas que les autres, sous le badge */
+  .watermark[src$="dtc-graph.svg"] { top: 52px; right: -28px; width: 190px; height: 190px; opacity: .22; }
+  .project:hover .watermark[src$="dtc-graph.svg"] { opacity: .45; transform: none; }
+  @keyframes caret { 50% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .t-dtc::after { animation: none; } }
   .demo {
     position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; margin-top: 16px; padding: 0;
     border: 1px solid var(--line); border-radius: 12px; overflow: hidden; cursor: pointer; background: var(--bg);
@@ -144,5 +154,10 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
   .player .close {
     position: absolute; right: -6px; top: -44px; width: 36px; height: 36px; border-radius: 50%;
     border: 1px solid var(--line); background: var(--bg-2); color: #fff; font-size: 1.3rem; line-height: 1; cursor: pointer;
+  }
+  @media (max-width: 640px) {
+    .top { min-height: 0; }
+    .watermark[src$="dtc-graph.svg"] { top: 46px; right: -34px; width: 150px; height: 150px; opacity: .16; }
+    .player .close { right: 0; }
   }
 </style>
