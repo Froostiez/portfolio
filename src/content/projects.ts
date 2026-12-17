@@ -114,9 +114,9 @@ export const projects: Project[] = [
     title: 'Choipo',
     year: '2026',
     kind: 'pro',
-    description: 'Projet réalisé dans un cadre professionnel.',
-    descriptionEn: 'Project built in a professional setting.',
-    stack: ['Pro'],
+    description: 'Application interne full-stack créée pendant mon stage Data & Tools chez Blissim. Elle remplace un processus Excel manuel pour allouer les produits des box beauté dans 5 pays : lancement des calculs BigQuery, historique de chaque allocation, saisie dans un tableau dense, stock et tableau de bord. Toujours utilisée chaque jour par l’équipe d’allocation. Construite avec l’agent IA de Replit.',
+    descriptionEn: 'Full-stack internal app built during my Data & Tools internship at Blissim. It replaces a manual Excel process to allocate beauty box products across 5 countries: BigQuery runs, a history of every allocation, input in a dense table, stock and a dashboard. Still used daily by the allocation team. Built with Replit’s AI agent.',
+    stack: ['React', 'TypeScript', 'Express', 'BigQuery', 'PostgreSQL', 'Replit Agent'],
     logo: P + 'choipo/choipo.webp',
   },
   {
