@@ -1,4 +1,4 @@
-export type ProjectKind = 'web' | 'android' | 'pro' | 'lab';
+export type ProjectKind = 'web' | 'android' | 'pro' | 'course' | 'lab';
 
 export interface Project {
   title: string;
@@ -15,7 +15,7 @@ export interface Project {
   cardBack?: { fond: string; primaire: string; or: string };      // mini dos de carte dans le coin
   cardBackAlt?: { fond: string; primaire: string; or: string };   // palette au survol
   titleImage?: string;      // remplace le titre texte par une image (wordmark)
-  titleStyle?: 'vegamon' | 'mysteria' | 'fire' | 'miette'; // police et couleur du site du projet (voir projects.astro)
+  titleStyle?: 'vegamon' | 'mysteria' | 'fire' | 'miette' | 'dtc'; // police et couleur du site du projet (voir projects.astro)
   video?: string;           // vidéo de démo en anglais (mp4), ouverte dans un lecteur plein écran
   videoFr?: string;         // version française de la vidéo (sinon : `video`)
   videoPoster?: string;     // vignette affichée dans la carte (anglais)
@@ -29,6 +29,22 @@ const P = '/images/projects/';
 
 // Ajouter un projet = ajouter un objet dans ce tableau.
 export const projects: Project[] = [
+  {
+    title: 'Digital Thread Copilot',
+    titleStyle: 'dtc',
+    year: '2026',
+    kind: 'course',
+    description: 'Copilote d’ingénierie à base de LLM qui répond aux questions de traçabilité et d’impact sur le fil numérique d’un système (exigences, modèle SysML v2, tests), réuni dans un graphe de connaissances. Il ne passe que par des outils déterministes : aucun identifiant inventé sur 180 exécutions évaluées. Cas d’étude : une pompe à perfusion médicale. Projet à trois, UC3M.',
+    descriptionEn: 'LLM-based engineering copilot that answers traceability and impact questions on a system’s digital thread (requirements, SysML v2 model, tests), held in a knowledge graph. It only goes through deterministic tools: no made-up identifier over 180 evaluated runs. Case study: a medical infusion pump. Team of three, UC3M.',
+    stack: ['Python', 'LLM', 'RDF / rdflib', 'SysML v2', 'Chainlit', 'Docker'],
+    logo: P + 'dtc/dtc.svg',
+    watermark: P + 'dtc/dtc-graph.svg',
+    video: P + 'dtc/dtc-demo.mp4',
+    videoPoster: P + 'dtc/dtc-demo-poster.webp',
+    link: 'https://tsp-uc3m.github.io/digital-thread-copilot/',
+    linkLabel: 'Documentation',
+    linkLabelEn: 'Documentation',
+  },
   {
     title: 'Vegamon',
     titleStyle: 'vegamon',
