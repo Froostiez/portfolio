@@ -8,13 +8,14 @@
   --line: rgba(255, 255, 255, 0.12);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.6;
+  -webkit-tap-highlight-color: transparent;
 }
 a { color: inherit; }
 .page { max-width: 1000px; margin: 0 auto; padding: 120px 24px 80px; }
@@ -43,6 +44,17 @@ a.card:hover { transform: translateY(-3px); border-color: var(--accent); }
 }
 .pill.glass { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; }
 .pill.solid { background: #fff; color: #111; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Téléphone : marges et espacements resserrés */
+@media (max-width: 640px) {
+  .page { padding: 92px 18px 64px; }
+  .page .lead { font-size: 1.02rem; margin-bottom: 32px; }
+  .grid { gap: 14px; grid-template-columns: 1fr; }
+  .card { padding: 18px; border-radius: 16px; }
+  .section { margin-top: 44px; }
+  .pill { padding: 11px 18px; }
+}
 
 /* Bilingue : <x data-l="fr">…</x><x data-l="en">…</x>, langue choisie sur <html data-lang> */
 html:not([data-lang="en"]) [data-l="en"],
