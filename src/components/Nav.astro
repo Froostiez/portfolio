@@ -21,7 +21,7 @@ const links = [
       <span data-v="fr">FR</span><span class="sep">/</span><span data-v="en">EN</span>
     </button>
   )}
-  <a class="pill glass contact" href={url('/contact')} aria-current={isHere('/contact') ? 'page' : undefined}>Contact</a>
+  <a class="pill glass contact" data-magnetic href={url('/contact')} aria-current={isHere('/contact') ? 'page' : undefined}>Contact</a>
   <button class="burger" type="button" aria-label="Menu" aria-expanded="false" aria-controls="mobile-menu">
     <span></span><span></span>
   </button>
@@ -41,6 +41,7 @@ const links = [
 </header>
 
 <script>
+  import '../scripts/magnetic';
   const btn = document.querySelector<HTMLButtonElement>('.nav .lang');
   btn?.addEventListener('click', () => {
     const root = document.documentElement;

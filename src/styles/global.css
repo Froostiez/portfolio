@@ -44,6 +44,9 @@ a.card:hover { transform: translateY(-3px); border-color: var(--accent); }
 }
 .pill.glass { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; }
 .pill.solid { background: #fff; color: #111; }
+/* Boutons magnétiques (src/scripts/magnetic.ts) : le texte est enveloppé dans .mag-label */
+.mag-label { display: inline-flex; align-items: center; gap: inherit; pointer-events: none; }
+.magnetic-on [data-magnetic], .magnetic-on [data-magnetic] .mag-label { will-change: transform; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* Téléphone : marges et espacements resserrés */
