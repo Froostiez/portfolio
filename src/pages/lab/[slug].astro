@@ -1,4 +1,5 @@
 ---
+import { existsSync } from 'node:fs';
 import Base from '../../layouts/Base.astro';
 import BrushReveal from '../../components/BrushReveal.astro';
 import CrossField from '../../components/heroes/CrossField.astro';
@@ -42,8 +43,11 @@ const demos: Record<string, any> = {
 
 const { experiment } = Astro.props;
 const Demo = demos[experiment.slug];
+// Description courte pour Google et les aperçus de liens (environ 160 caractères)
+const d = experiment.description;
+const metaDescription = d.length <= 160 ? d : d.slice(0, 157).replace(/[\s,;:.]+\S*$/, '') + '…';
 ---
-<Base title={`${experiment.title} · Lab`} hero bilingual>
+<Base title={`${experiment.title} · Lab · Ferdinand Lacroix`} description={metaDescription} image={existsSync(`public/og/lab-${experiment.slug}.jpg`) ? `/og/lab-${experiment.slug}.jpg` : '/og/lab.jpg'} imageAlt={experiment.title} hero bilingual>
   <Demo>
     {experiment.copy !== false && <HeroCopy />}
     <div class="lab-bar">

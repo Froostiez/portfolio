@@ -46,6 +46,14 @@ Champs : `title, year, kind (web|android|pro|course|lab), description, stack, li
 Projets actuels : Digital Thread Copilot (projet de cours UC3M, vidéo de démo `dtc-demo.mp4` reprise de la soutenance, lien vers la documentation), Vegamon, Mysteria, RacketLab, FIRE!, Miette (Android, sans lien, vidéo de démo), Choipo (projet pro, logo seul), Hero reveal (lab).
 Liens : vegamon.vercel.app, mysteria-gamma.vercel.app, racketlab-two.vercel.app, fire-vert-pi.vercel.app (URL publique, l'ancienne preview était protégée par Vercel).
 
+## Aperçus de liens et Google
+
+- `Base.astro` prend `description`, `image` (chemin dans `public/`, 1200x630) et `imageAlt` : chaque page a sa description et son image d'aperçu (LinkedIn, WhatsApp...). Sans `image`, c'est `og.png`. `noindex` sur la 404.
+- Images dans `public/og/` (pages et une par expérience du lab, `lab-<slug>.jpg`), générées par `python scripts/og.py` (Pillow, cairosvg). Relancer après un ajout de projet ou d'expérience.
+- `src/pages/sitemap.xml.ts` : sitemap généré au build (`/portfolio/sitemap.xml`), à déclarer une fois dans Google Search Console. Pas de `robots.txt` : sur un site de projet GitHub Pages, il devrait être à la racine du domaine `froostiez.github.io`, hors de ce repo.
+- Accueil : données structurées JSON-LD (Person, liens GitHub, LinkedIn, Instagram).
+- Après un changement, l'aperçu d'un lien déjà partagé reste en cache : LinkedIn Post Inspector permet de le rafraîchir.
+
 ## Images
 
 `public/og.png` (1200x630) : image d'aperçu des liens partagés, déclarée dans `Base.astro` (balises Open Graph). Logo et nom au centre, pour que le recadrage carré de WhatsApp les garde.
