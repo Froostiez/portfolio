@@ -2,10 +2,24 @@
 import '../styles/global.css';
 import Nav from '../components/Nav.astro';
 import { url } from '../utils';
-const { title = 'Ferdinand Lacroix', description = 'Portfolio et laboratoire d’expériences.', hero = false, bilingual = false } = Astro.props;
+const {
+  title = 'Ferdinand Lacroix',
+  description = 'Portfolio et laboratoire d’expériences de Ferdinand Lacroix, élève ingénieur à Télécom SudParis.',
+  hero = false, bilingual = false,
+  // Aperçu des liens : image propre à la page (chemin dans public/, générée par scripts/og.py), sinon og.png
+  image = '/og.png', imageAlt = 'Ferdinand Lacroix · Portfolio & Lab', imageWidth = 1200, imageHeight = 630,
+  noindex = false,
+} = Astro.props;
 // URL absolues pour les aperçus de liens (Astro.site vient de SITE, défini par le workflow GitHub Pages)
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
-const ogImage = new URL(url('/og.png'), Astro.site).href;
+const ogImage = new URL(url(image), Astro.site).href;
+const isHome = Astro.url.pathname === import.meta.env.BASE_URL || Astro.url.pathname === import.meta.env.BASE_URL + '/';
+// Données structurées (Google) : la personne derrière le site, sur l'accueil seulement
+const person = {
+  '@context': 'https://schema.org', '@type': 'Person', name: 'Ferdinand Lacroix', url: new URL(url('/'), Astro.site).href,
+  jobTitle: 'Élève ingénieur', affiliation: { '@type': 'CollegeOrUniversity', name: 'Télécom SudParis' },
+  sameAs: ['https://github.com/Froostiez', 'https://www.linkedin.com/in/ferdinand-lacroix-b0a8a21bb/', 'https://www.instagram.com/panoramiqe/'],
+};
 ---
 <!doctype html>
 <html lang="fr">
@@ -26,13 +40,19 @@ const ogImage = new URL(url('/og.png'), Astro.site).href;
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={ogImage} />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Ferdinand Lacroix · Portfolio & Lab" />
+    <meta property="og:image:width" content={String(imageWidth)} />
+    <meta property="og:image:height" content={String(imageHeight)} />
+    <meta property="og:image:alt" content={imageAlt} />
     <meta property="og:locale" content="fr_FR" />
     <meta property="og:locale:alternate" content="en_US" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
     <link rel="canonical" href={canonical} />
+    <link rel="sitemap" href={url('/sitemap.xml')} />
+    {noindex && <meta name="robots" content="noindex" />}
+    {isHome && <script type="application/ld+json" set:html={JSON.stringify(person)} />}
     <slot name="head" />
     {bilingual && (
       <script is:inline>
