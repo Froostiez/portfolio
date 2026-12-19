@@ -17,6 +17,7 @@ const links = [
       {links.map((l) => (
         <a
           class:list={['pill', l.solid ? 'solid' : 'glass']}
+          data-magnetic
           href={l.href}
           {...(l.href.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {})}
         >{l.label}</a>

@@ -24,10 +24,10 @@ const skills = [
 
     {(cv.fr || cv.en) && (
       <div class="btn-row cv">
-        {cv.fr && <a class="pill solid" data-l="fr" href={url('/cv/cv-fr.pdf')} download>Télécharger mon CV (PDF)</a>}
-        {cv.en && <a class="pill solid" data-l="en" href={url('/cv/cv-en.pdf')} download>Download my resume (PDF)</a>}
-        {cv.fr && !cv.en && <a class="pill solid" data-l="en" href={url('/cv/cv-fr.pdf')} download>Download my resume (PDF, French)</a>}
-        {cv.en && !cv.fr && <a class="pill solid" data-l="fr" href={url('/cv/cv-en.pdf')} download>Télécharger mon CV (PDF, anglais)</a>}
+        {cv.fr && <a class="pill solid" data-magnetic data-l="fr" href={url('/cv/cv-fr.pdf')} download>Télécharger mon CV (PDF)</a>}
+        {cv.en && <a class="pill solid" data-magnetic data-l="en" href={url('/cv/cv-en.pdf')} download>Download my resume (PDF)</a>}
+        {cv.fr && !cv.en && <a class="pill solid" data-magnetic data-l="en" href={url('/cv/cv-fr.pdf')} download>Download my resume (PDF, French)</a>}
+        {cv.en && !cv.fr && <a class="pill solid" data-magnetic data-l="fr" href={url('/cv/cv-en.pdf')} download>Télécharger mon CV (PDF, anglais)</a>}
       </div>
     )}
 
