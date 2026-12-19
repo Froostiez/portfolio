@@ -1,0 +1,326 @@
+---
+// Balles de tennis en 3D façon « object click momentum » (vidéo de référence, site Lusion) :
+// un essaim de balles en apesanteur, en vraie perspective, attirées vers le centre d'un panneau sombre.
+// Le curseur les bouscule, un clic les fait exploser et change leur couleur (vague depuis le clic).
+// three.js chargé seulement quand le panneau approche de l'écran ; la boucle s'arrête hors écran
+// et quand tout est immobile. Sans WebGL, le panneau garde son fond.
+// `full` : pas de panneau, les balles occupent tout le parent (fond transparent) et passent derrière le texte ;
+// la zone qui capte le curseur est alors le parent marqué data-pit-host.
+// `cx` / `cy` : centre de l'essaim, en part de la demi-largeur / demi-hauteur visibles (ordinateur), `cyMobile` sur téléphone.
+interface Props { full?: boolean; cx?: number; cy?: number; cxMobile?: number; cyMobile?: number; fog?: string }
+const { full = false, cx = 0, cy = 0, cxMobile = 0, cyMobile = 0, fog = '#12131a' } = Astro.props;
+---
+<div class:list={['pit', full && 'pit-full']} data-pit data-full={full ? '1' : undefined} data-cx={cx} data-cy={cy} data-cxm={cxMobile} data-cym={cyMobile} data-fog={fog} role="img" aria-label="Balles de tennis en 3D / 3D tennis balls">
+  <canvas></canvas>
+  <span class="pit-hint"><span data-l="fr">bouge · clic = smash</span><span data-l="en">move · click = smash</span></span>
+</div>
+
+<script>
+  // ───────── CONFIG ─────────
+  const COUNT = 34;           // balles sur ordinateur
+  const COUNT_MOBILE = 22;    // balles sur téléphone
+  const PULL = 3.2;           // attraction vers le centre
+  const DAMP = 1.5;           // freinage (par seconde)
+  const BOUNCE = 0.35;        // rebond entre balles
+  const PTR_R = 1.7;          // rayon de la « main » invisible du curseur (rayon d'une balle = 1)
+  const KICK = 26;            // force d'un clic
+  const KICK_R = 6;           // portée d'un clic
+  const SHELLS = 3;           // couches de duvet (0 = balle lisse) : un peu fluffy, pas trop
+  const FUZZ = 0.028;         // épaisseur du duvet, part du rayon
+  const CAM_Z = 15;           // recul de la caméra : plus petit = balles plus grosses
+
+  // Palettes (comme la vidéo, 3 couleurs mélangées) : feutre, couture, fond du panneau
+  const PALETTES = [
+    { name: 'classic', bg: '#12131a', balls: [['#d4ea3a', '#f6f7ee'], ['#eeeee6', '#c9c9bf'], ['#1d1d22', '#5a5a62']] },
+    { name: 'clay', bg: '#1a120e', balls: [['#e0703a', '#f7eee6'], ['#f1ece4', '#d8cdbf'], ['#2a1a14', '#6b4a3c']] },
+    { name: 'grass', bg: '#0e1510', balls: [['#a3e635', '#f4f8ea'], ['#eef1e6', '#c4cdb8'], ['#163020', '#4f7a5b']] },
+  ];
+  const SLOTS = [0, 0, 0, 0, 1, 1, 2, 2];   // proportions : moitié couleur vive, un quart blanc, un quart sombre
+
+  // Couture de la balle de tennis, en coordonnées de texture (projection équirectangulaire)
+  function seamPoints(n = 900) {
+    const a = 0.72, b = 0.28, c = 2 * Math.sqrt(a * b), pts: { u: number; v: number }[] = [];
+    for (let i = 0; i <= n; i++) {
+      const t = (i / n) * Math.PI * 2;
+      const x = a * Math.cos(t) + b * Math.cos(3 * t), z = a * Math.sin(t) - b * Math.sin(3 * t), y = c * Math.sin(2 * t);
+      pts.push({ u: ((Math.atan2(z, -x) / (2 * Math.PI)) + 1) % 1, v: Math.acos(y) / Math.PI });
+    }
+    return pts;
+  }
+  const SEAM = seamPoints();
+  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+  // Feutre : couleur irrégulière + fibres + couture
+  function feltCanvas(felt: string, seam: string, W = 512, H = 256) {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d')!, img = g.createImageData(W, H), d = img.data, [r, gr, b] = hex(felt);
+    for (let i = 0; i < W * H; i++) {
+      const k = 0.88 + 0.12 * Math.random();
+      d[i * 4] = r * k; d[i * 4 + 1] = gr * k; d[i * 4 + 2] = b * k; d[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    g.globalAlpha = 0.07;
+    for (let i = 0; i < W * H / 50; i++) {
+      const x = Math.random() * W, y = Math.random() * H, an = Math.random() * Math.PI, l = 2 + Math.random() * 5;
+      g.strokeStyle = Math.random() < 0.5 ? '#fff' : '#000';
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(an) * l, y + Math.sin(an) * l); g.stroke();
+    }
+    g.globalAlpha = 1;
+    drawSeam(g, W, H, seam, H * 0.026);
+    return cv;
+  }
+  function drawSeam(g: CanvasRenderingContext2D, W: number, H: number, color: string, w: number) {
+    g.fillStyle = color;
+    for (const p of SEAM) {
+      const s = Math.max(0.25, Math.sin(p.v * Math.PI));
+      for (const off of [-W, 0, W]) { g.beginPath(); g.ellipse(p.u * W + off, p.v * H, w / s, w, 0, 0, Math.PI * 2); g.fill(); }
+    }
+  }
+  // Relief : grain du feutre et couture en creux
+  function bumpCanvas(W = 512, H = 256) {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d')!, img = g.createImageData(W, H), d = img.data;
+    for (let i = 0; i < W * H; i++) { const k = 140 + 80 * Math.random(); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = k; d[i * 4 + 3] = 255; }
+    g.putImageData(img, 0, 0);
+    drawSeam(g, W, H, '#2a2a2a', H * 0.03);
+    return cv;
+  }
+  // Poils du duvet, clairsemés
+  function fuzzCanvas(W = 256, H = 128) {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d')!, img = g.createImageData(W, H), d = img.data;
+    for (let i = 0; i < W * H; i++) { const r = Math.random(), k = r > 0.6 ? 255 * (r - 0.6) / 0.4 : 0; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = k; d[i * 4 + 3] = 255; }
+    g.putImageData(img, 0, 0);
+    return cv;
+  }
+
+  type Ball = { p: any; v: any; w: any; mesh: any; slot: number; pal: number; swapAt: number };
+
+  async function start(pit: HTMLElement) {
+    const THREE = await import('three');
+    const canvas = pit.querySelector('canvas')!;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const mobile = matchMedia('(max-width: 640px)').matches;
+    const full = pit.dataset.full === '1';
+    const host = (full && pit.closest<HTMLElement>('[data-pit-host]')) || pit;
+    const CX = Number(mobile ? pit.dataset.cxm : pit.dataset.cx) || 0, CY = Number(mobile ? pit.dataset.cym : pit.dataset.cy) || 0;
+    const FOG = full ? pit.dataset.fog! : PALETTES[0].bg;
+    const shells = full ? 2 : SHELLS;                               // moins de couches transparentes en plein fond
+    const camZ = full ? CAM_Z * (mobile ? 1.9 : 1.55) : CAM_Z;      // en plein fond, les balles restent plus petites
+
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    // plein fond = grande toile : densité de pixels plus basse, et baissée encore si les images tardent (voir loop)
+    let pr = Math.min(full ? (mobile ? 1.25 : 1.35) : mobile ? 1.5 : 2, devicePixelRatio);
+    renderer.setPixelRatio(pr);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(FOG, camZ + 1, camZ + 14);   // les balles du fond se fondent dans le noir
+    const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+    camera.position.set(0, 0, camZ);
+
+    // Lumière de studio : une grande source douce en haut à gauche (ombres portées entre balles), un contre-jour froid
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1820, 0.55));
+    const key = new THREE.DirectionalLight(0xffffff, 2.6);
+    key.position.set(-6, 9, 10); key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 });
+    key.shadow.radius = 6; key.shadow.bias = -0.0015;
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0xbfd0ff, 1.2); rim.position.set(8, -2, -6); scene.add(rim);
+    const fill = new THREE.PointLight(0xffe8c8, 30, 30); fill.position.set(4, -6, 8); scene.add(fill);
+
+    const bump = new THREE.CanvasTexture(bumpCanvas());
+    const fuzz = new THREE.CanvasTexture(fuzzCanvas());
+    fuzz.wrapS = fuzz.wrapT = THREE.RepeatWrapping; fuzz.repeat.set(4, 4);
+    const geo = new THREE.SphereGeometry(1, 48, 32);
+
+    // un matériau (feutre + duvet) par couleur de palette, créé à la demande
+    const cache = new Map<string, { felt: any; shells: any[] }>();
+    function mats(pal: number, slot: number) {
+      const key = pal + ':' + slot;
+      if (cache.has(key)) return cache.get(key)!;
+      const [felt, seam] = PALETTES[pal].balls[slot];
+      const map = new THREE.CanvasTexture(feltCanvas(felt, seam)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+      const fc = new THREE.Color(felt), dark = fc.getHSL({ h: 0, s: 0, l: 0 }).l < 0.25;
+      const m = {
+        // « sheen » = reflet doux des tissus : c'est lui qui donne l'aspect feutre
+        felt: new THREE.MeshPhysicalMaterial({ map, bumpMap: bump, bumpScale: 1.4, roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.5, sheenColor: fc.clone().lerp(new THREE.Color('#ffffff'), dark ? 0.18 : 0.55) }),
+        shells: Array.from({ length: shells }, (_, k) => new THREE.MeshLambertMaterial({
+          color: fc.clone().lerp(new THREE.Color('#ffffff'), dark ? 0.06 : 0.25), alphaMap: fuzz, transparent: true, depthWrite: false,
+          opacity: (dark ? 0.3 : 0.5) * (1 - k / shells),
+        })),
+      };
+      cache.set(key, m);
+      return m;
+    }
+
+    const balls: Ball[] = [];
+    let pal = 0;
+    const n = mobile ? COUNT_MOBILE : full ? COUNT + 8 : COUNT;
+    for (let i = 0; i < n; i++) {
+      const slot = SLOTS[i % SLOTS.length];
+      const m = mats(pal, slot);
+      const mesh = new THREE.Mesh(geo, m.felt);
+      mesh.castShadow = mesh.receiveShadow = true;
+      m.shells.forEach((sm, k) => { const s = new THREE.Mesh(geo, sm); s.scale.setScalar(1 + FUZZ * (k + 1) / shells); mesh.add(s); });
+      mesh.quaternion.setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6));
+      scene.add(mesh);
+      // entrée : les balles arrivent de tous les côtés
+      const a = Math.random() * Math.PI * 2, r = 14 + Math.random() * 8;
+      const p = new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, (Math.random() - 0.5) * 8);
+      balls.push({ p, v: p.clone().multiplyScalar(-0.9), w: new THREE.Vector3().randomDirection().multiplyScalar(2), mesh, slot, pal, swapAt: 0 });
+    }
+
+    // forme de l'essaim : étiré selon le format du panneau
+    let ax = 1, ay = 1, ox = 0, oy = 0;
+    function resize() {
+      const r = pit.getBoundingClientRect();
+      renderer.setSize(r.width, r.height, false);
+      camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix();
+      ax = Math.max(1, camera.aspect); ay = Math.max(1, 1 / camera.aspect) * 0.9;
+      const halfH = Math.tan((camera.fov * Math.PI) / 360) * camZ;     // demi-hauteur visible au centre de l'essaim
+      ox = CX * halfH * camera.aspect; oy = CY * halfH;
+      if (full) ax *= 0.8;
+    }
+
+    // ───────── pointeur : projeté sur un plan à l'avant de l'essaim ─────────
+    const ptr = { p: new THREE.Vector3(0, 0, 99), v: new THREE.Vector3(), on: false, t: 0 };
+    const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -1.5), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
+    function project(e: PointerEvent | MouseEvent) {
+      const r = pit.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      return ray.ray.intersectPlane(plane, hit) ? hit : null;
+    }
+    host.addEventListener('pointermove', (e) => {
+      const h = project(e); if (!h) return;
+      const now = performance.now(), dt = Math.max(8, now - ptr.t) / 1000;
+      if (ptr.on) ptr.v.lerp(h.clone().sub(ptr.p).divideScalar(dt), 0.5);
+      ptr.p.copy(h); ptr.t = now; ptr.on = e.pointerType === 'mouse' || e.buttons > 0;
+      wake();
+    });
+    host.addEventListener('pointerleave', () => { ptr.on = false; ptr.p.set(0, 0, 99); ptr.v.set(0, 0, 0); });
+    host.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('a, button')) return;        // les liens et boutons gardent leur rôle
+      const h = project(e); if (!h) return;
+      const now = performance.now();
+      pal = (pal + 1) % PALETTES.length;
+      if (!full) { pit.style.setProperty('--pit-bg', PALETTES[pal].bg); (scene.fog as any).color.set(PALETTES[pal].bg); }
+      for (const b of balls) {
+        const d = b.p.clone().sub(h), dist = d.length() || 1;
+        b.swapAt = now + dist * 45;                                  // la couleur change en vague depuis le clic
+        if (dist > KICK_R) continue;
+        const f = KICK * (1 - dist / KICK_R);
+        b.v.addScaledVector(d.divideScalar(dist), f);
+        b.w.add(new THREE.Vector3().randomDirection().multiplyScalar(f * 0.6));
+      }
+      wake();
+    });
+
+    // ───────── physique ─────────
+    const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), q = new THREE.Quaternion();
+    function step(dt: number, now: number) {
+      for (const b of balls) {
+        // attraction vers un ellipsoïde centré (plus large que haut sur un panneau large)
+        b.v.x -= ((b.p.x - ox) / ax) * PULL * dt; b.v.y -= ((b.p.y - oy) / ay) * PULL * dt; b.v.z -= b.p.z * PULL * 1.6 * dt;
+        b.v.multiplyScalar(Math.exp(-DAMP * dt));
+        b.p.addScaledVector(b.v, dt);
+        b.w.multiplyScalar(Math.exp(-1.2 * dt));
+        if (b.swapAt && now >= b.swapAt) {
+          b.swapAt = 0; b.pal = pal;
+          const m = mats(pal, b.slot); b.mesh.material = m.felt;
+          b.mesh.children.forEach((s: any, k: number) => { s.material = m.shells[k]; });
+        }
+      }
+      for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+        const a = balls[i], c = balls[j];
+        tmp.subVectors(c.p, a.p);
+        const d2 = tmp.lengthSq();
+        if (d2 >= 4 || d2 === 0) continue;
+        const d = Math.sqrt(d2); tmp.divideScalar(d);
+        const over = (2 - d) / 2;
+        a.p.addScaledVector(tmp, -over); c.p.addScaledVector(tmp, over);
+        tmp2.subVectors(c.v, a.v);
+        const rel = tmp2.dot(tmp);
+        if (rel < 0) {
+          const jn = (-(1 + BOUNCE) * rel) / 2;
+          a.v.addScaledVector(tmp, -jn); c.v.addScaledVector(tmp, jn);
+          // le frottement au contact fait tourner les balles
+          tmp2.addScaledVector(tmp, -rel).cross(tmp).multiplyScalar(0.25);
+          a.w.add(tmp2); c.w.sub(tmp2);
+        }
+      }
+      if (ptr.on) for (const b of balls) {
+        tmp.subVectors(b.p, ptr.p);
+        const d = tmp.length(), min = 1 + PTR_R;
+        if (d >= min || d === 0) continue;
+        tmp.divideScalar(d);
+        b.p.addScaledVector(tmp, min - d);
+        const push = Math.max(0, ptr.v.dot(tmp));
+        b.v.addScaledVector(tmp, push * 0.8 + 2);
+        b.w.add(tmp2.crossVectors(tmp, ptr.v).multiplyScalar(0.12));
+      }
+      for (const b of balls) {
+        const s = b.w.length();
+        if (s > 1e-4) { q.setFromAxisAngle(tmp.copy(b.w).divideScalar(s), s * dt); b.mesh.quaternion.premultiply(q); }
+      }
+    }
+
+    let raf = 0, last = 0, visible = false, calm = 0, slow = 0, frames = 0;
+    function render() {
+      for (const b of balls) b.mesh.position.copy(b.p);
+      renderer.render(scene, camera);
+    }
+    function loop(t: number) {
+      raf = 0;
+      const ms = t - last, dt = Math.min(0.033, ms / 1000 || 0.016); last = t;
+      // trop lent (plus de 24 ms par image) : on baisse la définition, par paliers
+      if (ms > 24 && ms < 200) slow++;
+      if (++frames >= 40) {
+        if (slow > 20 && pr > 0.75) { pr = Math.max(0.75, pr - 0.25); renderer.setPixelRatio(pr); resize(); }
+        frames = slow = 0;
+      }
+      for (let i = 0; i < 3; i++) step(dt / 3, t);
+      render();
+      const moving = balls.some((b) => b.v.lengthSq() > 0.03 || b.w.lengthSq() > 0.03 || b.swapAt);
+      calm = moving || ptr.on ? 0 : calm + dt;
+      if (visible && calm < 0.5) raf = requestAnimationFrame(loop);
+    }
+    function wake() { if (visible && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); } }
+
+    resize();
+    if (reduced) { for (const b of balls) b.p.multiplyScalar(0.15); for (let i = 0; i < 900; i++) step(1 / 60, 0); for (const b of balls) { b.v.set(0, 0, 0); b.w.set(0, 0, 0); } render(); }
+    new ResizeObserver(() => { resize(); render(); wake(); }).observe(pit);
+    // en plein fond, l'animation s'arrête dès que le haut de page est à moitié sorti de l'écran (défilement fluide)
+    new IntersectionObserver(([en]) => {
+      visible = en.isIntersecting && (!full || en.intersectionRatio > 0.45);
+      if (visible) { calm = 0; wake(); } else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    }, { threshold: [0, 0.45, 0.5, 1] }).observe(pit);
+    pit.classList.add('ready');
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-pit]').forEach((pit) => {
+    const io = new IntersectionObserver(([en]) => {
+      if (!en.isIntersecting) return;
+      io.disconnect();
+      start(pit).catch(() => pit.classList.add('off'));
+    }, { rootMargin: '200px' });
+    io.observe(pit);
+  });
+</script>
+
+<style>
+  .pit { --pit-bg: #12131a; position: relative; overflow: hidden; border-radius: 22px; cursor: pointer; touch-action: pan-y;
+    background: radial-gradient(120% 90% at 30% 20%, color-mix(in srgb, var(--pit-bg) 70%, #3a3a46), var(--pit-bg) 70%); transition: background 1s ease; }
+  .pit canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .6s; }
+  .pit.ready canvas { opacity: 1; }
+  .pit-hint { position: absolute; left: 18px; bottom: 14px; font-size: .68rem; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.55); pointer-events: none; }
+  .pit.off .pit-hint { display: none; }
+  .pit-full { position: absolute; inset: 0; border-radius: 0; background: none; pointer-events: none; }
+  .pit-full .pit-hint { left: auto; right: 24px; bottom: 20px; }
+</style>

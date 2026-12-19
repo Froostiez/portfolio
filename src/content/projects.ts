@@ -83,7 +83,9 @@ export const projects: Project[] = [
     logo: P + 'racketlab/rk-tile-ball.svg',
     watermark: P + 'racketlab/loupe-dark.svg',
     titleImage: P + 'racketlab/logo-wordmark-dark.svg',
-    link: 'https://racketlab-two.vercel.app/',
+    link: '/projects/racketlab',            // page détaillée (le site est lié depuis cette page)
+    linkLabel: 'Découvrir le projet',
+    linkLabelEn: 'Explore the project',
   },
   {
     title: 'FIRE!',

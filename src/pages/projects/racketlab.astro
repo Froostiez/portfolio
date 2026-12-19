@@ -1,0 +1,577 @@
+---
+// Page détaillée de RacketLab, ouverte par la carte du projet sur /projects.
+// Contenu tiré du dépôt du projet (README, code, historique git) : chiffres au 26/11/2026.
+// Effets : essaim de balles de tennis 3D (TennisPit) à côté du titre, vrai modèle 3D de la raquette du site
+// recoloré par univers, compteurs, défilé des raquettes, pipeline animé des classements.
+import Base from '../../layouts/Base.astro';
+import TennisPit from '../../components/TennisPit.astro';
+import { url } from '../../utils';
+
+const SITE = 'https://racketlab-two.vercel.app/';
+const R = '/images/projects/racketlab/';
+const G = R + 'page/';
+
+// Vignettes « autocollant » du catalogue (une par modèle photographié)
+const rackets = [
+  'babolat-pure-aero-gen9', 'head-speed-pro-2026', 'wilson-blade-98-v10', 'yonex-ezone-98', 'head-gravity-pro-2025',
+  'tecnifibre-tfight-305', 'dunlop-fx-500-2026', 'head-radical-pro-2025', 'yonex-vcore-100', 'babolat-pure-strike-98',
+  'head-extreme-pro-2026', 'artengo-tr960-control-pro', 'wilson-ultra-100-v5',
+  'head-speed-mp-2026', 'tecnifibre-tfight-300', 'diadem-elevate-98-tour-v3', 'wilson-blade-pro-100-v10', 'head-boom-mp-2026',
+  'babolat-pure-drive-gen11', 'yonex-percept-97', 'head-prestige-pro', 'wilson-defyer-100', 'head-boom-pro-2026',
+  'yonex-ezone-100', 'babolat-pure-drive-team-spectra',
+];
+const rowA = rackets.slice(0, 13);
+const rowB = rackets.slice(13);
+const label = (s: string) => s.replace(/-(20\d\d|gen\d+|v\d+)$/, '').replace(/-/g, ' ');
+
+const stats = [
+  { n: 34, fr: 'raquettes en fiche', en: 'racket sheets' },
+  { n: 8, fr: 'marques', en: 'brands' },
+  { n: 200, fr: 'joueurs classés (top 100 ATP + WTA)', en: 'ranked players (ATP + WTA top 100)' },
+  { n: 6, fr: 'types de pages', en: 'page types' },
+];
+
+const features = [
+  { path: '/', fr: ['Catalogue', 'Raquette 3D en accueil, grille filtrable par marque, joueur, poids, tamis et plan de cordage, fiche détaillée avec photos, caractéristiques et joueurs.'], en: ['Catalogue', '3D racket on the home page, a grid filtered by brand, player, weight, head size and string pattern, and a detailed sheet with photos, specs and players.'] },
+  { path: '/classement', fr: ['Classement', 'Top 100 ATP et WTA de la semaine : rang, évolution, points, titres du Grand Chelem et des 1000, raquette de chaque joueur, filtre par pays.'], en: ['Rankings', 'This week’s ATP and WTA top 100: rank, movement, points, Grand Slam and 1000 titles, each player’s racket, a country filter.'] },
+  { path: '/raquette/<id>', fr: ['Page raquette', 'Une page par raquette, partageable et indexable, avec des suggestions du même univers.'], en: ['Racket page', 'One page per racket, shareable and indexable, with suggestions from the same world.'] },
+  { path: '/joueur/<nom>', fr: ['Page joueur', 'Classement, points, titres, raquette, et les autres joueurs de la même fiche.'], en: ['Player page', 'Ranking, points, titles, racket, and the other players on the same sheet.'] },
+  { path: '/comparer', fr: ['Comparateur', 'Jusqu’à 3 raquettes côte à côte. Le lien se partage (?ids=a,b,c) et la sélection est mémorisée.'], en: ['Comparison', 'Up to 3 rackets side by side. The link can be shared (?ids=a,b,c) and the selection is remembered.'] },
+  { path: '/sitemap.xml', fr: ['Référencement', 'Plan du site généré côté serveur (pages, raquettes, joueurs), balises Open Graph et liens canoniques.'], en: ['SEO', 'Server-generated sitemap (pages, rackets, players), Open Graph tags and canonical links.'] },
+];
+
+const pipeline = [
+  { k: 'cron', fr: ['Chaque mardi, 8 h UTC', 'Un workflow GitHub Actions se lance (les classements sortent le lundi).'], en: ['Every Tuesday, 8 am UTC', 'A GitHub Actions workflow starts (rankings come out on Monday).'] },
+  { k: 'api', fr: ['API BALLDONTLIE', 'Le script récupère le top 200 ATP et WTA : rang, points, évolution, pays.'], en: ['BALLDONTLIE API', 'The script fetches the ATP and WTA top 200: rank, points, movement, country.'] },
+  { k: 'wiki', fr: ['Photos Wikipedia', 'Une vignette Wikimedia Commons par joueur du top 100, réutilisée d’une semaine à l’autre.'], en: ['Wikipedia photos', 'A Wikimedia Commons thumbnail for each top 100 player, reused from week to week.'] },
+  { k: 'json', fr: ['rankings.json', 'Si les données changent, le fichier est commité sur main.'], en: ['rankings.json', 'If the data changed, the file is committed to main.'] },
+  { k: 'deploy', fr: ['Vercel', 'Le commit déclenche un nouveau déploiement : le site est à jour.'], en: ['Vercel', 'The commit triggers a new deployment: the site is up to date.'] },
+];
+
+const stack = [
+  { name: 'TanStack Start', fr: 'framework full-stack, rendu serveur via Nitro', en: 'full-stack framework, server rendering through Nitro' },
+  { name: 'React 19', fr: 'interface', en: 'UI' },
+  { name: 'TanStack Router + Query', fr: 'routes par fichiers, cache de données', en: 'file-based routes, data cache' },
+  { name: 'three.js · R3F · drei', fr: 'raquette 3D', en: '3D racket' },
+  { name: 'Framer Motion', fr: 'animations', en: 'animations' },
+  { name: 'Tailwind CSS v4', fr: 'styles et design tokens', en: 'styles and design tokens' },
+  { name: 'TypeScript strict', fr: 'langage', en: 'language' },
+  { name: 'Vite 8', fr: 'bundler et serveur de dev', en: 'bundler and dev server' },
+  { name: 'GitHub Actions', fr: 'CI (types, lint, build) et classements', en: 'CI (types, lint, build) and rankings' },
+  { name: 'Vercel', fr: 'hébergement, déploiement à chaque push', en: 'hosting, deployed on every push' },
+];
+
+const timeline = [
+  { d: ['Juin 2026', 'June 2026'], fr: 'J’écris un prompt de design détaillé (deux univers, verre dépoli, raquette 3D, données d’exemple) et Lovable génère la première version.', en: 'I write a detailed design prompt (two worlds, frosted glass, 3D racket, sample data) and Lovable generates the first version.' },
+  { d: ['Sept. 2026', 'Sept 2026'], fr: 'Je détache le projet de Lovable : dépendances et fichiers propres à l’outil retirés, il devient un projet Vite / TanStack Start standard. Il prend le nom de RacketLab et reçoit de vraies photos.', en: 'I detach the project from Lovable: the tool’s own dependencies and files are removed, and it becomes a standard Vite / TanStack Start project. It is renamed RacketLab and gets real photos.' },
+  { d: ['Oct. 2026', 'Oct 2026'], fr: 'Classements automatiques chaque semaine, page Classement, identité visuelle (logo, tuile « Rk », loupe, favicons, image de partage, page 404), mise à jour de TanStack Start pour une faille XSS.', en: 'Weekly automatic rankings, the Rankings page, a visual identity (logo, “Rk” tile, magnifier, favicons, share image, 404 page), a TanStack Start update for an XSS flaw.' },
+  { d: ['Nov. 2026', 'Nov 2026'], fr: 'Pages raquette et joueur, comparateur, nouvelles fiches et modèles 2026, vignettes « autocollant », site entièrement en français, 3D allégée.', en: 'Racket and player pages, the comparison tool, new sheets and 2026 models, “sticker” thumbnails, a fully French site, a lighter 3D model.' },
+];
+
+const details = [
+  { fr: 'Si WebGL ou le modèle 3D échoue, une raquette dessinée en SVG prend le relais.', en: 'If WebGL or the 3D model fails, a racket drawn in SVG takes over.' },
+  { fr: 'Le modèle 3D est passé à environ 570 ko (textures WebP) et l’éclairage HDRI est servi par le site, sans CDN tiers.', en: 'The 3D model went down to about 570 KB (WebP textures) and the HDRI lighting is served by the site, with no third-party CDN.' },
+  { fr: 'Sur téléphone, la densité de pixels de la 3D est plafonnée pour ménager le processeur graphique et la batterie.', en: 'On phones, the 3D pixel density is capped to spare the GPU and the battery.' },
+  { fr: 'Les noms sont normalisés entre les sources (accents, orthographes) pour relier classement, photos et fiches.', en: 'Names are normalised across sources (accents, spellings) to link rankings, photos and sheets.' },
+  { fr: 'Quand seule la gamme d’un joueur est connue, il est marqué « * » et la fiche l’explique.', en: 'When only a player’s racket range is known, they are marked “*” and the sheet explains it.' },
+  { fr: 'Chaque push passe par une CI : vérification des types, ESLint et build.', en: 'Every push goes through CI: type check, ESLint and build.' },
+];
+---
+<Base title="RacketLab · Ferdinand Lacroix" description="RacketLab, le catalogue immersif des raquettes du top 100 ATP et WTA : deux univers, raquette 3D, classements mis à jour chaque semaine. Contexte, fonctionnalités, stack et coulisses." image="/og/project-racketlab.jpg" imageAlt="RacketLab : les raquettes du circuit pro" bilingual>
+  <Fragment slot="head">
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" />
+    <link rel="preload" href={url(G + 'racket.glb')} as="fetch" crossorigin />
+  </Fragment>
+
+  <main class="rl">
+    <!-- ───────── Hero : balles de tennis ───────── -->
+    <header class="hero" data-pit-host>
+      <TennisPit full cx={0.4} cy={0} cyMobile={-0.42} fog="#0f0e14" />
+      <div class="hero-in">
+        <div class="hero-text">
+        <a class="back" href={url('/projects')}>← <span data-l="fr">Projets</span><span data-l="en">Projects</span></a>
+        <p class="meta"><span>2026</span> · <span>Web</span> · <span data-l="fr">Projet personnel</span><span data-l="en">Personal project</span></p>
+        <h1><img src={url(R + 'logo-wordmark-dark.svg')} alt="RacketLab" width="408" height="60" /></h1>
+        <p class="tagline" data-l="fr">Les raquettes du circuit pro, et les joueurs qui les tiennent.</p>
+        <p class="tagline" data-l="en">The rackets of the pro tour, and the players who hold them.</p>
+        <p class="lead" data-l="fr">Un catalogue immersif des raquettes du top 100 ATP et WTA. On choisit son univers, terre battue ou gazon, on filtre, on compare, et les classements se mettent à jour tout seuls chaque semaine.</p>
+        <p class="lead" data-l="en">An immersive catalogue of the rackets used by the ATP and WTA top 100. Pick a world, clay or grass, filter, compare, and the rankings update themselves every week.</p>
+        <div class="btn-row">
+          <a class="pill solid" data-magnetic href={SITE} target="_blank" rel="noopener"><span data-l="fr">Ouvrir RacketLab</span><span data-l="en">Open RacketLab</span> ↗</a>
+          <a class="pill glass" href="#univers"><span data-l="fr">Voir comment c’est fait</span><span data-l="en">See how it’s made</span> ↓</a>
+        </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ───────── Chiffres ───────── -->
+    <section class="stats rv">
+      {stats.map((s) => (
+        <div class="stat">
+          <b data-count={s.n}>{s.n}</b>
+          <span data-l="fr">{s.fr}</span><span data-l="en">{s.en}</span>
+        </div>
+      ))}
+    </section>
+
+    <!-- ───────── Deux univers + raquette 3D ───────── -->
+    <section class="wrap duo" id="univers">
+      <div class="duo-text rv">
+        <p class="kicker"><span data-l="fr">L’idée</span><span data-l="en">The idea</span></p>
+        <h2><span data-l="fr">Deux univers, un seul geste</span><span data-l="en">Two worlds, one switch</span></h2>
+        <p data-l="fr">Le site s’ouvre sur une raquette en 3D, posée sur un court. Un bouton en haut fait passer d’un univers à l’autre : <b class="amber">Hommes</b> sur terre battue, accent ambre, et <b class="lime">Femmes</b> sur gazon, accent lime. Le fond change, la couleur d’accent se propage dans toute l’interface et la raquette se recolore.</p>
+        <p data-l="en">The site opens on a 3D racket lying on a court. A switch at the top moves from one world to the other: <b class="amber">Men</b> on clay with an amber accent, and <b class="lime">Women</b> on grass with a lime accent. The background changes, the accent colour spreads through the whole interface and the racket is recoloured.</p>
+        <p class="small" data-l="fr">Essaie-le ici : c’est le vrai modèle 3D du site. Glisse dans tous les sens pour le faire tourner. Pour le recolorer, chaque matériau garde sa couleur d’origine et on la mélange à 85 % avec l’accent : les teintes ne se cumulent jamais d’un basculement à l’autre.</p>
+        <p class="small" data-l="en">Try it here: this is the site’s actual 3D model. Drag in any direction to turn it. To recolour it, each material keeps its original colour, mixed 85 % with the accent, so tints never stack from one switch to the next.</p>
+      </div>
+      <div class="stage rv" data-u="men">
+        <div class="court court-men" style={`background-image:url(${url(G + 'terre-battue.webp')})`} aria-hidden="true"></div>
+        <div class="court court-women" style={`background-image:url(${url(G + 'herbe.webp')})`} aria-hidden="true"></div>
+        <div class="halo" aria-hidden="true"></div>
+        <div class="toggle" role="group" aria-label="Univers">
+          <button type="button" data-set="men" aria-pressed="true"><span data-l="fr">Hommes</span><span data-l="en">Men</span></button>
+          <button type="button" data-set="women" aria-pressed="false"><span data-l="fr">Femmes</span><span data-l="en">Women</span></button>
+          <i aria-hidden="true"></i>
+        </div>
+        <canvas class="r3d" data-glb={url(G + 'racket.glb')} aria-label="Raquette 3D / 3D racket"></canvas>
+        <img class="r3d-fallback" src={url(G + 'rackets/babolat-pure-aero-gen9.webp')} alt="" aria-hidden="true" />
+        <span class="drag-hint"><span data-l="fr">glisser pour tourner</span><span data-l="en">drag to spin</span></span>
+      </div>
+    </section>
+
+    <!-- ───────── Catalogue (défilé) ───────── -->
+    <section class="catalogue">
+      <div class="wrap rv">
+        <p class="kicker"><span data-l="fr">Le catalogue</span><span data-l="en">The catalogue</span></p>
+        <h2><span data-l="fr">34 fiches, de l’Alcaraz Pure Aero à la Sabalenka Blade</span><span data-l="en">34 sheets, from Alcaraz’s Pure Aero to Sabalenka’s Blade</span></h2>
+        <p class="sub" data-l="fr">20 côté hommes, 14 côté femmes, sur 8 marques : Babolat, Head, Wilson, Yonex, Tecnifibre, Dunlop, Diadem et Artengo. Chaque photo est détourée en vignette « autocollant » pour la grille ; les originaux restent dans la fiche.</p>
+        <p class="sub" data-l="en">20 for men, 14 for women, across 8 brands: Babolat, Head, Wilson, Yonex, Tecnifibre, Dunlop, Diadem and Artengo. Each photo is cut out as a “sticker” thumbnail for the grid; the originals stay in the sheet.</p>
+      </div>
+      <div class="marquee" aria-hidden="true">
+        {[rowA, rowB].map((row, i) => (
+          <div class:list={['track', i && 'rev']}>
+            {[...row, ...row].map((r) => <figure><img src={url(G + 'rackets/' + r + '.webp')} alt="" loading="lazy" /><figcaption>{label(r)}</figcaption></figure>)}
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <!-- ───────── Fonctionnalités ───────── -->
+    <section class="wrap">
+      <div class="rv">
+        <p class="kicker"><span data-l="fr">Ce qu’on peut y faire</span><span data-l="en">What you can do</span></p>
+        <h2><span data-l="fr">Six pages, chacune avec son lien</span><span data-l="en">Six pages, each with its own link</span></h2>
+      </div>
+      <div class="features">
+        {features.map((f, i) => (
+          <article class="feat rv" style={`--d:${i * 70}ms`}>
+            <code>{f.path}</code>
+            <h3><span data-l="fr">{f.fr[0]}</span><span data-l="en">{f.en[0]}</span></h3>
+            <p data-l="fr">{f.fr[1]}</p><p data-l="en">{f.en[1]}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- ───────── Pipeline des classements ───────── -->
+    <section class="wrap">
+      <div class="rv">
+        <p class="kicker"><span data-l="fr">En coulisses</span><span data-l="en">Behind the scenes</span></p>
+        <h2><span data-l="fr">Des classements qui se mettent à jour tout seuls</span><span data-l="en">Rankings that update themselves</span></h2>
+        <p class="sub" data-l="fr">Personne n’a à toucher au site le lundi soir. Les titres du Grand Chelem et des 1000, eux, restent mis à jour à la main après chaque tournoi.</p>
+        <p class="sub" data-l="en">Nobody has to touch the site on Monday night. Grand Slam and 1000 titles are still updated by hand after each tournament.</p>
+      </div>
+      <ol class="pipe rv">
+        <span class="rail" aria-hidden="true"><i class="ball"></i></span>
+        {pipeline.map((s, i) => (
+          <li style={`--i:${i}`}>
+            <span class="dot" aria-hidden="true">{i + 1}</span>
+            <h3><span data-l="fr">{s.fr[0]}</span><span data-l="en">{s.en[0]}</span></h3>
+            <p data-l="fr">{s.fr[1]}</p><p data-l="en">{s.en[1]}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <!-- ───────── Stack ───────── -->
+    <section class="wrap">
+      <div class="rv">
+        <p class="kicker">Stack</p>
+        <h2><span data-l="fr">Ni Next.js, ni une simple SPA</span><span data-l="en">Neither Next.js nor a plain SPA</span></h2>
+        <p class="sub" data-l="fr">C’est TanStack Start : React et Vite, avec un vrai rendu côté serveur grâce à Nitro, qui détecte Vercel tout seul au déploiement.</p>
+        <p class="sub" data-l="en">It’s TanStack Start: React and Vite, with real server rendering through Nitro, which detects Vercel on its own when deploying.</p>
+      </div>
+      <ul class="stack">
+        {stack.map((s, i) => (
+          <li class="rv" style={`--d:${i * 45}ms`}><b>{s.name}</b><span data-l="fr">{s.fr}</span><span data-l="en">{s.en}</span></li>
+        ))}
+      </ul>
+    </section>
+
+    <!-- ───────── Histoire ───────── -->
+    <section class="wrap story">
+      <div class="rv">
+        <p class="kicker"><span data-l="fr">Mon rôle</span><span data-l="en">My role</span></p>
+        <h2><span data-l="fr">D’un prompt à un vrai projet</span><span data-l="en">From a prompt to a real project</span></h2>
+        <p class="sub" data-l="fr">La première version vient d’un outil de génération. Ensuite, j’ai repris le projet et je l’ai fait grandir : architecture, données, automatisation, identité visuelle et nouvelles pages.</p>
+        <p class="sub" data-l="en">The first version came out of a generation tool. Then I took the project over and grew it: architecture, data, automation, visual identity and new pages.</p>
+      </div>
+      <ol class="timeline">
+        {timeline.map((t, i) => (
+          <li class="rv" style={`--d:${i * 80}ms`}>
+            <time><span data-l="fr">{t.d[0]}</span><span data-l="en">{t.d[1]}</span></time>
+            <p data-l="fr">{t.fr}</p><p data-l="en">{t.en}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <!-- ───────── Détails ───────── -->
+    <section class="wrap">
+      <div class="rv">
+        <p class="kicker"><span data-l="fr">Les détails</span><span data-l="en">The details</span></p>
+        <h2><span data-l="fr">Ce qui ne se voit pas, mais compte</span><span data-l="en">What you don’t see, but matters</span></h2>
+      </div>
+      <ul class="details">
+        {details.map((d, i) => <li class="rv" style={`--d:${i * 60}ms`}><span data-l="fr">{d.fr}</span><span data-l="en">{d.en}</span></li>)}
+      </ul>
+    </section>
+
+    <!-- ───────── Fin ───────── -->
+    <section class="wrap end rv">
+      <img src={url(R + 'rk-tile-ball.svg')} alt="" width="96" height="96" />
+      <h2><span data-l="fr">À toi de jouer.</span><span data-l="en">Your serve.</span></h2>
+      <div class="btn-row">
+        <a class="pill solid" data-magnetic href={SITE} target="_blank" rel="noopener"><span data-l="fr">Ouvrir RacketLab</span><span data-l="en">Open RacketLab</span> ↗</a>
+        <a class="pill glass" href={url('/projects')}>← <span data-l="fr">Tous les projets</span><span data-l="en">All projects</span></a>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<script>
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // ───────── apparition au défilement + compteurs ─────────
+  function count(el: HTMLElement) {
+    const to = Number(el.dataset.count), t0 = performance.now(), dur = 1400;
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 4);
+      el.textContent = String(Math.round(to * e));
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  const io = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      const el = en.target as HTMLElement;
+      el.classList.add('in');
+      if (!reduced) el.querySelectorAll<HTMLElement>('[data-count]').forEach(count);
+      io.unobserve(el);
+    }
+  }, { threshold: 0.15 });
+  document.querySelectorAll('.rv').forEach((el) => io.observe(el));
+
+  // ───────── univers + raquette 3D ─────────
+  const stage = document.querySelector<HTMLElement>('.stage')!;
+  const canvas = stage.querySelector<HTMLCanvasElement>('.r3d')!;
+  const ACCENT = { men: '#F59E0B', women: '#A3E635' } as const;
+  let setAccent: (hex: string) => void = () => {};
+
+  stage.querySelectorAll<HTMLButtonElement>('[data-set]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const u = b.dataset.set as keyof typeof ACCENT;
+      stage.dataset.u = u;
+      stage.querySelectorAll('[data-set]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      setAccent(ACCENT[u]);
+    })
+  );
+
+  async function start3D() {
+    const THREE = await import('three');
+    const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+    const { RoomEnvironment } = await import('three/examples/jsm/environments/RoomEnvironment.js');
+
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    const mobile = matchMedia('(max-width: 768px)').matches;
+    renderer.setPixelRatio(Math.min(mobile ? 1.5 : 2, devicePixelRatio));   // comme sur le site
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    const scene = new THREE.Scene();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.9;
+    scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+    const sun = new THREE.DirectionalLight(0xffe2b8, 1.6); sun.position.set(3, 5, 4); scene.add(sun);
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+    camera.position.set(0, 0, 6.4);
+
+    const gltf = await new GLTFLoader().loadAsync(canvas.dataset.glb!);
+    const model = gltf.scene;
+    // centre et taille : la raquette tient dans ~3,4 unités de haut
+    const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+    model.position.sub(box.getCenter(new THREE.Vector3()));
+    // Pose de départ (photo de Ferdi) : tête en haut à gauche, manche en bas à droite, tamis vu de biais.
+    // Le modèle a son grand axe sur X (manche côté -X) : la raquette tourne sur ce grand axe.
+    const POSE = { z: 2.4, y: 0.35, spin: 1.1 };   // inclinaison à l'écran, recul de la tête, rotation sur le manche
+    const spinner = new THREE.Group(); spinner.add(model);
+    spinner.rotation.x = POSE.spin;
+    const pivot = new THREE.Group(); pivot.add(spinner);
+    pivot.scale.setScalar(3.0 / Math.max(size.x, size.y, size.z));
+    pivot.rotation.set(0, POSE.y, POSE.z, 'ZYX');
+    scene.add(pivot);
+
+    const mats: { m: any; base: any }[] = [];
+    model.traverse((o: any) => {
+      if (!o.isMesh || !o.material?.color) return;
+      mats.push({ m: o.material, base: o.material.color.clone() });
+      o.material.metalness = 0.4; o.material.roughness = 0.35;
+    });
+    const target = new THREE.Color(ACCENT.men), cur = new THREE.Color(ACCENT.men);
+    const paint = () => mats.forEach(({ m, base }) => m.color.copy(base).lerp(cur, 0.85));
+    paint();
+    setAccent = (hex) => { target.set(hex); wake(); };
+
+    function resize() {
+      const r = canvas.getBoundingClientRect();
+      renderer.setSize(r.width, r.height, false);
+      camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix();
+    }
+
+    // glisser dans n'importe quel sens fait tourner la raquette (comme une boule), avec inertie ;
+    // au repos, elle continue de tourner doucement sur son manche
+    let drag = false, lx = 0, ly = 0, last = 0, raf = 0, visible = false;
+    let spin = reduced ? 0 : 0.6, wx = 0, wy = 0;              // vitesse sur le manche, vitesses de la boule (rad/s)
+    const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), qd = new THREE.Quaternion();
+    const turn = (rx: number, ry: number) => {
+      qd.setFromAxisAngle(AY, ry); pivot.quaternion.premultiply(qd);
+      qd.setFromAxisAngle(AX, rx); pivot.quaternion.premultiply(qd);
+    };
+    canvas.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; wx = wy = 0; canvas.setPointerCapture(e.pointerId); stage.classList.add('touched'); wake(); });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const dx = e.clientX - lx, dy = e.clientY - ly, k = 0.009;
+      turn(dy * k, dx * k);
+      wx = wx * 0.5 + dy * k * 30; wy = wy * 0.5 + dx * k * 30;   // vitesse du geste, gardée au lâcher
+      lx = e.clientX; ly = e.clientY;
+    });
+    const up = () => { drag = false; };
+    canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+
+    function loop(t: number) {
+      raf = 0;
+      const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t;
+      if (!drag) {
+        turn(wx * dt, wy * dt);
+        const f = Math.pow(0.08, dt); wx *= f; wy *= f;
+        spin += ((reduced ? 0 : 0.6) - spin) * Math.min(1, dt * 1.5);
+        spinner.rotation.x += spin * dt;
+        if (!reduced) pivot.position.y = Math.sin(t / 900) * 0.06;
+      }
+      cur.lerp(target, Math.min(1, dt * 5)); paint();
+      renderer.render(scene, camera);
+      const busy = !reduced || drag || cur.getHex() !== target.getHex() || Math.abs(wx) + Math.abs(wy) > 0.01;
+      if (visible && busy) raf = requestAnimationFrame(loop);
+    }
+    function wake() { if (visible && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); } }
+
+    resize();
+    await renderer.compileAsync(scene, camera);   // shaders compilés en arrière-plan, sans bloquer le défilement
+    renderer.render(scene, camera);
+    stage.classList.add('ready');
+    new ResizeObserver(() => { resize(); renderer.render(scene, camera); }).observe(canvas);
+    new IntersectionObserver(([en]) => {
+      visible = en.isIntersecting;
+      if (visible) wake(); else if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    }).observe(stage);
+  }
+
+  // La raquette se prépare dès que la page est calme (pas pendant le défilement, sinon ça saccade) ;
+  // si on descend très vite avant, elle se prépare à l'approche.
+  let started = false;
+  const go = () => {
+    if (started) return;
+    started = true; io3d.disconnect();
+    start3D().catch(() => stage.classList.add('no3d'));   // pas de WebGL : photo de la raquette à la place
+  };
+  const io3d = new IntersectionObserver(([en]) => { if (en.isIntersecting) go(); }, { rootMargin: '600px' });
+  io3d.observe(stage);
+  const idle = (window as any).requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
+  addEventListener('load', () => setTimeout(() => idle(go, { timeout: 3000 }), 1200), { once: true });
+</script>
+
+<style>
+  .rl { --amber: #F59E0B; --lime: #A3E635; --clay: #E06A3A; font-family: 'Outfit', system-ui, sans-serif; overflow-x: clip; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  section.wrap, .catalogue { margin-top: 120px; }
+  .kicker { margin: 0 0 10px; font-size: .78rem; letter-spacing: .16em; text-transform: uppercase; color: var(--lime); font-weight: 600; }
+  h2 { font-size: clamp(1.7rem, 3.6vw, 2.6rem); line-height: 1.08; letter-spacing: -0.025em; margin: 0 0 16px; font-weight: 800; max-width: 22ch; }
+  .sub { color: var(--muted); max-width: 62ch; margin: 0 0 36px; font-size: 1.05rem; }
+  .amber { color: var(--amber); } .lime { color: var(--lime); }
+
+  /* apparition */
+  .rv { opacity: 0; transform: translateY(26px); transition: opacity .8s cubic-bezier(.2,.7,.2,1) var(--d, 0ms), transform .8s cubic-bezier(.2,.7,.2,1) var(--d, 0ms); }
+  .rv.in { opacity: 1; transform: none; }
+
+  /* ───────── hero ───────── */
+  .hero { position: relative; }
+  .hero::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(60% 55% at 20% 20%, rgba(224,106,58,.22), transparent 70%), radial-gradient(50% 50% at 85% 10%, rgba(163,230,53,.12), transparent 70%); }
+  .hero { min-height: max(680px, min(100svh, 900px)); display: flex; align-items: center; overflow: hidden; }
+  .hero-in { position: relative; z-index: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 110px 24px 60px; pointer-events: none; }
+  .hero-in a { pointer-events: auto; }
+  .hero-text { max-width: 640px; text-shadow: 0 2px 24px rgba(15,14,20,.85), 0 0 2px rgba(15,14,20,.6); }
+  .hero-text .btn-row { text-shadow: none; }
+  .hero-text .lead { color: #c4bed2; max-width: 46ch; }
+  .hero-text { position: relative; }
+  .hero-text::before { content: ''; position: absolute; inset: -60px -80px; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, rgba(15,14,20,.55), transparent); }
+  .hero h1 img { filter: drop-shadow(0 4px 24px rgba(15,14,20,.8)); }
+  .hero::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(180deg, transparent, var(--bg)); pointer-events: none; z-index: 0; }
+  .back { display: inline-block; color: var(--muted); text-decoration: none; font-size: .9rem; margin-bottom: 26px; transition: color .2s; }
+  .back:hover { color: var(--text); }
+  .hero .meta { margin: 0 0 18px; }
+  .hero h1 { margin: 0 0 18px; line-height: 0; }
+  .hero h1 img { width: min(520px, 82vw); height: auto; animation: rise 1s cubic-bezier(.2,.7,.2,1) both; }
+  .tagline { font-size: clamp(1.25rem, 2.4vw, 1.7rem); font-weight: 600; margin: 0 0 14px; max-width: 30ch; line-height: 1.25; animation: rise 1s .12s cubic-bezier(.2,.7,.2,1) both; }
+  .hero .lead { color: var(--muted); max-width: 56ch; margin: 0 0 28px; font-size: 1.05rem; animation: rise 1s .24s cubic-bezier(.2,.7,.2,1) both; }
+  .hero .btn-row { animation: rise 1s .36s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+
+  /* ───────── chiffres ───────── */
+  .stats { width: min(1032px, calc(100% - 48px)); padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; margin: 40px auto 0; }
+  .stat { background: var(--bg-2); padding: 26px 22px; }
+  .stat b { display: block; font-size: clamp(2.2rem, 5vw, 3.4rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1; margin-bottom: 8px; background: linear-gradient(120deg, var(--amber), var(--lime)); -webkit-background-clip: text; background-clip: text; color: transparent; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: .92rem; }
+
+  /* ───────── deux univers ───────── */
+  .duo { display: grid; grid-template-columns: 1fr 1.15fr; gap: 48px; align-items: center; }
+  .duo-text p { color: var(--muted); margin: 0 0 16px; }
+  .duo-text b { font-weight: 700; }
+  .duo-text .small { font-size: .92rem; border-left: 2px solid var(--line); padding-left: 14px; }
+  .stage { --acc: var(--amber); position: relative; aspect-ratio: 4 / 5; border-radius: 28px; overflow: hidden; border: 1px solid var(--line); background: #1a1410; isolation: isolate; transition: transform .8s cubic-bezier(.2,.7,.2,1), opacity .8s; }
+  .stage[data-u="women"] { --acc: var(--lime); }
+  .court { position: absolute; inset: -4%; background-size: cover; background-position: center; transition: opacity .9s ease, transform 6s ease; }
+  .court::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0,0,0,.72), rgba(0,0,0,.12) 55%, rgba(0,0,0,.35)); }
+  .court-women { opacity: 0; transform: scale(1.06); }
+  .stage[data-u="women"] .court-women { opacity: 1; transform: scale(1); }
+  .stage[data-u="women"] .court-men { opacity: 0; transform: scale(1.06); }
+  .halo { position: absolute; inset: 18% 12%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--acc) 40%, transparent), transparent 65%); filter: blur(30px); transition: background .9s; }
+  .r3d { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; opacity: 0; transition: opacity .8s; }
+  .r3d:active { cursor: grabbing; }
+  .stage.ready .r3d { opacity: 1; }
+  .r3d-fallback { position: absolute; left: 50%; top: 52%; height: 70%; transform: translate(-50%, -50%) rotate(-12deg); display: none; filter: drop-shadow(0 20px 40px rgba(0,0,0,.5)); }
+  .stage.no3d .r3d-fallback { display: block; }
+  .toggle { position: absolute; z-index: 2; top: 18px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.22); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  .toggle button { position: relative; z-index: 1; font: 600 .9rem 'Outfit', system-ui, sans-serif; color: #fff; background: none; border: 0; padding: 8px 20px; border-radius: 999px; cursor: pointer; transition: color .4s; }
+  .toggle button[aria-pressed="true"] { color: #111; }
+  .toggle i { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: var(--acc); box-shadow: 0 0 24px color-mix(in srgb, var(--acc) 60%, transparent); transition: transform .5s cubic-bezier(.5,1.6,.4,1), background .6s, box-shadow .6s; }
+  .stage[data-u="women"] .toggle i { transform: translateX(100%); }
+  .drag-hint { position: absolute; z-index: 2; bottom: 16px; left: 50%; transform: translateX(-50%); font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.7); transition: opacity .5s; pointer-events: none; }
+  .stage.touched .drag-hint, .stage.no3d .drag-hint { opacity: 0; }
+
+  /* ───────── défilé du catalogue ───────── */
+  .marquee { display: grid; gap: 22px; margin-top: 8px; -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+  .track { display: flex; gap: 22px; width: max-content; animation: slide 60s linear infinite; }
+  .track.rev { animation-direction: reverse; animation-duration: 52s; }
+  .marquee:hover .track { animation-play-state: paused; }
+  .track figure { margin: 0; width: 120px; display: grid; justify-items: center; gap: 8px; }
+  .track img { height: 240px; width: auto; transform: rotate(-6deg); filter: drop-shadow(0 12px 18px rgba(0,0,0,.45)); transition: transform .4s cubic-bezier(.3,1.6,.5,1); }
+  .track figure:nth-child(even) img { transform: rotate(5deg); }
+  .track figure:hover img { transform: rotate(0) scale(1.08) translateY(-6px); }
+  .track figcaption { font-size: .7rem; color: var(--muted); text-transform: capitalize; text-align: center; line-height: 1.2; }
+  @keyframes slide { to { transform: translateX(-50%); } }
+
+  /* ───────── fonctionnalités ───────── */
+  .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .feat { position: relative; background: var(--bg-2); border: 1px solid var(--line); border-radius: 20px; padding: 22px; overflow: hidden; transition: opacity .8s cubic-bezier(.2,.7,.2,1) var(--d), transform .8s cubic-bezier(.2,.7,.2,1) var(--d), border-color .3s; }
+  .feat::before { content: ''; position: absolute; inset: -1px; background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 0%), rgba(163,230,53,.14), transparent 60%); opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .feat:hover { border-color: rgba(163,230,53,.45); }
+  .feat:hover::before { opacity: 1; }
+  .feat code { display: inline-block; font: 600 .78rem 'JetBrains Mono', ui-monospace, monospace; color: var(--lime); background: rgba(163,230,53,.08); border: 1px solid rgba(163,230,53,.25); padding: 2px 8px; border-radius: 6px; margin-bottom: 14px; }
+  .feat h3 { margin: 0 0 6px; font-size: 1.15rem; }
+  .feat p { margin: 0; color: var(--muted); font-size: .93rem; }
+
+  /* ───────── pipeline ───────── */
+  .pipe { position: relative; list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; }
+  .rail { position: absolute; left: 10%; right: 10%; top: 21px; height: 2px; background: linear-gradient(90deg, var(--clay), var(--amber), var(--lime)); opacity: .5; }
+  .ball { position: absolute; top: 50%; left: 0; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #f4ffb0, #c8e03a 55%, #8ea620); box-shadow: 0 0 18px rgba(200,224,58,.8); }
+  .pipe.in .ball { animation: travel 5s cubic-bezier(.6,0,.4,1) infinite; }
+  @keyframes travel { 0% { left: 0; } 85%, 100% { left: 100%; } }
+  .pipe li { position: relative; text-align: center; }
+  .pipe .dot { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 50%; background: var(--bg-2); border: 1px solid var(--line); font-weight: 800; color: var(--muted); }
+  .pipe.in .dot { animation: ping 5s infinite; animation-delay: calc(var(--i) * 1.06s); }
+  @keyframes ping { 0% { border-color: var(--lime); color: var(--text); box-shadow: 0 0 0 0 rgba(163,230,53,.5); } 20% { box-shadow: 0 0 0 12px rgba(163,230,53,0); } 40%, 100% { border-color: var(--line); color: var(--muted); } }
+  .pipe h3 { margin: 0 0 6px; font-size: 1rem; }
+  .pipe p { margin: 0; color: var(--muted); font-size: .88rem; }
+
+  /* ───────── stack ───────── */
+  .stack { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 32px; }
+  .stack li { display: flex; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .stack b { font-weight: 600; white-space: nowrap; }
+  .stack span { color: var(--muted); text-align: right; font-size: .92rem; }
+
+  /* ───────── histoire ───────── */
+  .timeline { list-style: none; padding: 0; margin: 0; position: relative; display: grid; gap: 26px; }
+  .timeline::before { content: ''; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: linear-gradient(180deg, var(--clay), var(--lime)); opacity: .5; }
+  .timeline li { position: relative; padding-left: 40px; }
+  .timeline li::before { content: ''; position: absolute; left: 0; top: 6px; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f4ffb0, #c8e03a 55%, #8ea620); box-shadow: 0 0 0 4px var(--bg); }
+  .timeline time { display: block; font-weight: 700; margin-bottom: 4px; }
+  .timeline p { margin: 0; color: var(--muted); max-width: 70ch; }
+
+  /* ───────── détails ───────── */
+  .details { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .details li { position: relative; padding: 16px 18px 16px 44px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 16px; color: var(--muted); font-size: .95rem; }
+  .details li::before { content: ''; position: absolute; left: 18px; top: 22px; width: 10px; height: 10px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px rgba(163,230,53,.6); }
+
+  /* ───────── fin ───────── */
+  .end { text-align: center; margin-bottom: 120px; display: grid; justify-items: center; }
+  .end img { margin-bottom: 18px; border-radius: 22px; animation: bob 3.2s ease-in-out infinite; }
+  .end h2 { max-width: none; }
+  .end .btn-row { justify-content: center; margin-top: 8px; }
+  @keyframes bob { 50% { transform: translateY(-8px) rotate(-4deg); } }
+
+  /* ───────── tablette / téléphone ───────── */
+  @media (max-width: 900px) {
+    .duo { grid-template-columns: 1fr; gap: 28px; }
+    .stage { max-width: 460px; width: 100%; margin: 0 auto; }
+    .features { grid-template-columns: repeat(2, 1fr); }
+    .pipe { grid-template-columns: 1fr; gap: 22px; padding-left: 0; }
+    .pipe li { text-align: left; padding-left: 62px; min-height: 44px; }
+    .pipe .dot { position: absolute; left: 0; top: 0; margin: 0; }
+    .rail { left: 21px; right: auto; top: 22px; bottom: 22px; width: 2px; height: auto; background: linear-gradient(180deg, var(--clay), var(--amber), var(--lime)); }
+    .ball { left: 50%; top: 0; margin: -8px 0 0 -8px; }
+    .pipe.in .ball { animation-name: travel-v; }
+    @keyframes travel-v { 0% { top: 0; } 85%, 100% { top: 100%; } }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding: 0 18px; }
+    section.wrap, .catalogue { margin-top: 84px; }
+    .hero { min-height: 900px; align-items: flex-start; }
+    .hero-in { padding: 92px 18px 0; }
+    .hero .lead { font-size: 1rem; }
+    .stats { width: calc(100% - 36px); grid-template-columns: repeat(2, 1fr); }
+    .stat { padding: 20px 16px; }
+    .features, .details, .stack { grid-template-columns: 1fr; }
+    .track img { height: 180px; }
+    .track figure { width: 92px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rv { opacity: 1; transform: none; transition: none; }
+    .track, .pipe.in .ball, .pipe.in .dot, .end img, .hero * { animation: none !important; }
+  }
+</style>
+
+<script>
+  // reflet qui suit le curseur sur les cartes de fonctionnalités
+  document.querySelectorAll<HTMLElement>('.feat').forEach((c) =>
+    c.addEventListener('pointermove', (e) => {
+      const r = c.getBoundingClientRect();
+      c.style.setProperty('--mx', `${e.clientX - r.left}px`);
+      c.style.setProperty('--my', `${e.clientY - r.top}px`);
+    })
+  );
+</script>
