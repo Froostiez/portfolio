@@ -3,7 +3,7 @@
 import type { APIRoute } from 'astro';
 import { experiments } from '../content/experiments';
 
-const pages = ['/', '/projects/', '/lab/', '/photo/', '/about/', '/contact/', ...experiments.map((e) => `/lab/${e.slug}/`)];
+const pages = ['/', '/projects/', '/projects/racketlab/', '/lab/', '/photo/', '/about/', '/contact/', ...experiments.map((e) => `/lab/${e.slug}/`)];
 
 export const GET: APIRoute = ({ site }) => {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
