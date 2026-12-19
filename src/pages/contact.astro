@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import { url } from '../utils';
 
 const links = [
   { label: 'ferdilac@gmail.com', href: 'mailto:ferdilac@gmail.com', solid: true },
@@ -7,29 +8,138 @@ const links = [
   { label: 'GitHub', href: 'https://github.com/Froostiez' },
   { label: 'Instagram (photo)', href: 'https://www.instagram.com/panoramiqe/' },
 ];
+// Lames du store qui s'ouvrent à l'arrivée sur la page
+const slats = Array.from({ length: 12 }, (_, i) => i);
 ---
-<Base title="Contact · Ferdinand Lacroix" description="Contacter Ferdinand Lacroix pour un stage, un projet ou une question : e-mail, LinkedIn, GitHub et Instagram." bilingual>
-  <main class="page">
-    <h1>Contact</h1>
-    <p class="lead" data-l="fr">Un stage, un projet, une question ou une idée à tester ensemble ? Écris-moi, je réponds vite. Je parle français, espagnol et anglais.</p>
-    <p class="lead" data-l="en">An internship, a project, a question or an idea to try out together? Drop me a line, I answer quickly. I speak French, Spanish and English.</p>
-    <div class="btn-row">
-      {links.map((l) => (
-        <a
-          class:list={['pill', l.solid ? 'solid' : 'glass']}
-          data-magnetic
-          href={l.href}
-          {...(l.href.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {})}
-        >{l.label}</a>
-      ))}
+<Base title="Contact · Ferdinand Lacroix" description="Contacter Ferdinand Lacroix pour un stage, un projet ou une question : e-mail, LinkedIn, GitHub et Instagram." hero bilingual>
+  <main class="contact">
+    <!-- Photo noir et blanc en fond, fondue dans le noir ; texte par-dessus -->
+    <div class="photo" aria-hidden="true">
+      <img
+        src={url('/images/contact/portrait-1024.webp')}
+        srcset={`${url('/images/contact/portrait-640.webp')} 640w, ${url('/images/contact/portrait-1024.webp')} 1024w`}
+        sizes="(max-width: 760px) 100vw, 60vw"
+        width="1024" height="1536" alt="" fetchpriority="high" decoding="async"
+      />
+      <div class="blinds">{slats.map((i) => <span style={`--i:${i}`}></span>)}</div>
     </div>
-    <p class="where">
-      <span data-l="fr">Actuellement à Madrid (UC3M), sinon Paris.</span>
-      <span data-l="en">Currently in Madrid (UC3M), otherwise Paris.</span>
-    </p>
+
+    <div class="text">
+      <p class="eyebrow"><span data-l="fr">On se parle ?</span><span data-l="en">Let’s talk</span></p>
+      <h1>Contact</h1>
+      <p class="lead" data-l="fr">Un stage, un projet, une question ou une idée à tester ensemble ? Écris-moi, je réponds vite. Je parle français, espagnol et anglais.</p>
+      <p class="lead" data-l="en">An internship, a project, a question or an idea to try out together? Drop me a line, I answer quickly. I speak French, Spanish and English.</p>
+      <div class="btn-row">
+        {links.map((l) => (
+          <a
+            class:list={['pill', l.solid ? 'solid' : 'glass']}
+            data-magnetic
+            href={l.href}
+            {...(l.href.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {})}
+          >{l.label}</a>
+        ))}
+      </div>
+      <p class="where">
+        <span data-l="fr">Actuellement à Madrid (UC3M), sinon Paris.</span>
+        <span data-l="en">Currently in Madrid (UC3M), otherwise Paris.</span>
+      </p>
+    </div>
   </main>
 </Base>
 
+<script>
+  // Léger décalage de la photo avec la souris (ordinateur seulement, pas si mouvement réduit)
+  const photo = document.querySelector<HTMLElement>('.contact .photo');
+  const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (photo && fine && !still) {
+    let tx = 0, ty = 0, x = 0, y = 0, raf = 0;
+    const tick = () => {
+      x += (tx - x) * 0.06; y += (ty - y) * 0.06;
+      photo.style.setProperty('--px', x.toFixed(2) + 'px');
+      photo.style.setProperty('--py', y.toFixed(2) + 'px');
+      raf = Math.abs(tx - x) + Math.abs(ty - y) > 0.05 ? requestAnimationFrame(tick) : 0;
+    };
+    addEventListener('pointermove', (e) => {
+      tx = (e.clientX / innerWidth - 0.5) * -14;
+      ty = (e.clientY / innerHeight - 0.5) * -10;
+      if (!raf) raf = requestAnimationFrame(tick);
+    }, { passive: true });
+  }
+</script>
+
 <style>
-  .where { color: var(--muted); font-size: .9rem; margin-top: 32px; }
+  /* Le fond de la photo est presque noir : la page entière passe au même noir pour un raccord invisible */
+  :global(body) { background: #050506; }
+
+  .contact {
+    --ink: #050506;
+    position: relative; min-height: 100vh; min-height: 100svh; overflow: hidden;
+    display: flex; align-items: center;
+    padding: 120px max(24px, 6vw) 80px;
+    isolation: isolate;
+  }
+
+  /* Photo : à droite sur ordinateur, fondue vers la gauche et vers le bas */
+  .photo {
+    position: absolute; z-index: -1; top: 0; bottom: 0; right: 0;
+    width: min(62vw, 100vh * 0.82); width: min(62vw, 100svh * 0.82);
+    transform: translate3d(var(--px, 0px), var(--py, 0px), 0); overflow: hidden;
+  }
+  .photo img {
+    width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; display: block;
+    filter: contrast(1.04) brightness(.95);
+    animation: settle 2.4s cubic-bezier(.2, .7, .2, 1) both;
+  }
+  .photo::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background:
+      linear-gradient(90deg, var(--ink) 0%, rgba(5,5,6,.75) 18%, rgba(5,5,6,0) 48%),
+      linear-gradient(0deg, var(--ink) 0%, rgba(5,5,6,0) 28%),
+      linear-gradient(180deg, rgba(5,5,6,.6) 0%, rgba(5,5,6,0) 18%);
+  }
+
+  /* Intro : les lames du store s'ouvrent l'une après l'autre */
+  .blinds { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: none; }
+  .blinds span {
+    flex: 1; background: var(--ink); transform-origin: 50% 0;
+    animation: open .9s cubic-bezier(.7, 0, .2, 1) both;
+    animation-delay: calc(.15s + var(--i) * 55ms);
+  }
+
+  .text { position: relative; max-width: 520px; }
+  .text > * { animation: rise .9s cubic-bezier(.2, .7, .2, 1) both; }
+  .text > :nth-child(2) { animation-delay: .08s; }
+  .text > :nth-child(n+3) { animation-delay: .16s; }
+  .text > .btn-row { animation-delay: .26s; }
+  .text > .where { animation-delay: .34s; }
+
+  .eyebrow { margin: 0 0 10px; font-size: .8rem; letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.55); }
+  h1 { font-size: clamp(2.8rem, 7vw, 5.2rem); line-height: .95; letter-spacing: -0.04em; margin: 0 0 18px; font-weight: 800; }
+  .lead { color: rgba(243,239,248,.78); font-size: 1.1rem; margin: 0 0 36px; max-width: 46ch; }
+  .where { color: rgba(255,255,255,.5); font-size: .9rem; margin: 32px 0 0; }
+
+  @keyframes open { to { transform: scaleY(0); } }
+  @keyframes settle { from { transform: scale(1.07); opacity: .6; } to { transform: none; opacity: 1; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+  /* Tablette et téléphone : photo en plein écran, texte en bas sur un dégradé noir */
+  @media (max-width: 760px) {
+    .contact { align-items: flex-end; padding: 0 18px 40px; }
+    .photo { width: 100%; left: 0; bottom: auto; height: 88vh; height: 88svh; }
+    .photo img { object-position: 50% 12%; }
+    .photo::after {
+      background:
+        linear-gradient(0deg, var(--ink) 0%, rgba(5,5,6,.85) 22%, rgba(5,5,6,.2) 52%, rgba(5,5,6,0) 70%),
+        linear-gradient(180deg, rgba(5,5,6,.55) 0%, rgba(5,5,6,0) 16%);
+    }
+    .text { padding-top: 52vh; padding-top: 52svh; }
+    .lead { font-size: 1.02rem; margin-bottom: 26px; }
+    .where { margin-top: 24px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .photo img, .blinds span, .text > * { animation: none; }
+    .blinds { display: none; }
+  }
 </style>
