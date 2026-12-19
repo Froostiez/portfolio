@@ -1,0 +1,359 @@
+---
+// Carte CV en 3D : une feuille recto verso, le CV français au recto, l'anglais au verso.
+// On la fait pivoter en la glissant (souris ou doigt), avec les boutons Français / English,
+// ou en changeant la langue du site. Un clic sur la feuille ouvre le PDF de la face visible.
+// Aperçus : public/images/about/cv/cv-{fr,en}.webp (page 1 des PDF, 900 px de large),
+// à régénérer quand un CV change :
+//   pdftoppm -f 1 -l 1 -r 150 -png public/cv/cv-fr.pdf fr   puis redimensionner en 900 x 1272 (webp)
+// Avec prefers-reduced-motion : pas de rotation ni d'inclinaison, simple fondu entre les faces.
+// Réglages dans la section CONFIG du script ci-dessous.
+import { url } from '../utils';
+
+interface Props { fr?: boolean; en?: boolean }
+const { fr = true, en = true } = Astro.props;
+const langs = (['fr', 'en'] as const).filter((l) => (l === 'fr' ? fr : en));
+const pdf = { fr: url('/cv/cv-fr.pdf'), en: url('/cv/cv-en.pdf') };
+const img = { fr: url('/images/about/cv/cv-fr.webp'), en: url('/images/about/cv/cv-en.webp') };
+const alt = { fr: 'Aperçu du CV en français', en: 'Preview of the resume in English' };
+const first = langs[0];
+---
+{first && (
+  <div class="cvcard" data-cvcard data-langs={langs.join(',')} data-pdf-fr={pdf.fr} data-pdf-en={pdf.en}>
+    <div class="stage" data-stage>
+      <a class="sheet" data-sheet href={pdf[first]} target="_blank" rel="noopener" draggable="false"
+         aria-label={first === 'fr' ? 'Ouvrir le CV en français (PDF)' : 'Open the resume in English (PDF)'}>
+        {langs.map((l, i) => (
+          <span class={`face ${i === 0 ? 'front' : 'back'}`} data-face={l}>
+            <img src={img[l]} alt={alt[l]} width="900" height="1272" loading="lazy" decoding="async" draggable="false" />
+            <span class="sticker" aria-hidden="true">{l.toUpperCase()}</span>
+            <span class="sheen" aria-hidden="true"></span>
+          </span>
+        ))}
+        {langs.length > 1 && <span class="edge left" aria-hidden="true"></span>}
+        {langs.length > 1 && <span class="edge right" aria-hidden="true"></span>}
+      </a>
+      <span class="floor" data-floor aria-hidden="true"></span>
+    </div>
+
+    <div class="side">
+      <p class="meta">CV</p>
+      {langs.length > 1 ? (
+        <>
+          <p class="text" data-l="fr">Une seule feuille, deux langues : le français au recto, l’anglais au verso. Fais-la pivoter, puis clique dessus pour l’ouvrir.</p>
+          <p class="text" data-l="en">One sheet, two languages: French on the front, English on the back. Turn it over, then click it to open.</p>
+          <div class="switch" role="group" aria-label="Langue du CV / Resume language">
+            <button type="button" data-to="fr" aria-pressed={first === 'fr' ? 'true' : 'false'}>Français</button>
+            <button type="button" data-to="en" aria-pressed={first === 'en' ? 'true' : 'false'}>English</button>
+            <span class="thumb" aria-hidden="true"></span>
+          </div>
+        </>
+      ) : (
+        <>
+          <p class="text" data-l="fr">{first === 'fr' ? 'Mon CV, en français.' : 'Mon CV, en anglais.'} Clique sur la feuille pour l’ouvrir.</p>
+          <p class="text" data-l="en">{first === 'en' ? 'My resume, in English.' : 'My resume, in French.'} Click the sheet to open it.</p>
+        </>
+      )}
+      <div class="btn-row">
+        <a class="pill solid" data-open href={pdf[first]} target="_blank" rel="noopener">
+          <span data-l="fr">Ouvrir le PDF</span><span data-l="en">Open the PDF</span>
+        </a>
+        <a class="pill ghost" data-dl href={pdf[first]} download>
+          <span data-l="fr">Télécharger</span><span data-l="en">Download</span>
+          <span class="code" data-code>{first.toUpperCase()}</span>
+        </a>
+      </div>
+      {langs.length > 1 && (
+        <p class="hint" aria-hidden="true">
+          <span class="h-fine"><span data-l="fr">Glisse la feuille pour la tourner</span><span data-l="en">Drag the sheet to turn it</span></span>
+          <span class="h-touch"><span data-l="fr">Fais glisser la feuille pour la tourner</span><span data-l="en">Swipe the sheet to turn it</span></span>
+        </p>
+      )}
+    </div>
+  </div>
+)}
+
+<style>
+  /* grille = contexte de formatage propre : se place à côté du portrait flottant s'il y en a un */
+  .cvcard {
+    display: grid; grid-template-columns: auto 1fr; gap: 36px; align-items: center;
+    margin: -16px 0 8px;
+    --w: 240px;
+  }
+
+  /* ───── la feuille ───── */
+  .stage {
+    position: relative; width: var(--w); aspect-ratio: 900 / 1272;
+    perspective: 1500px; perspective-origin: 50% 40%;
+    touch-action: pan-y; user-select: none; -webkit-user-select: none;
+    margin-bottom: 26px; /* place pour l'ombre au sol */
+  }
+  .sheet {
+    position: absolute; inset: 0; display: block;
+    transform-style: preserve-3d; will-change: transform;
+    cursor: grab; border-radius: 6px; outline-offset: 6px;
+    -webkit-user-drag: none;
+  }
+  .sheet:active { cursor: grabbing; }
+  .face {
+    position: absolute; inset: 0; overflow: hidden; border-radius: 6px;
+    background: #fff; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    box-shadow: 0 1px 0 rgba(0,0,0,.08), 0 24px 50px -18px rgba(0,0,0,.65);
+  }
+  .front { transform: translateZ(1.5px); }
+  .back { transform: rotateY(180deg) translateZ(1.5px); }
+  .face img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  /* reflet qui glisse quand la feuille tourne ou s'incline (--sx de 0 à 100) */
+  .sheen {
+    position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light;
+    background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.75) 48%, rgba(255,255,255,0) 62%) no-repeat;
+    background-size: 250% 100%; background-position: var(--sx, 50%) 0;
+    opacity: var(--so, .35);
+  }
+  .face::after { /* légère ombre propre quand la face s'éloigne */
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: #0f0e14; opacity: var(--shade, 0);
+  }
+  .back::after { opacity: var(--shade-b, 0); }
+  .sticker {
+    position: absolute; top: 8px; right: 8px; z-index: 1;
+    display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+    background: var(--accent); color: #15121f; font: 800 .72rem/1 system-ui, sans-serif; letter-spacing: .04em;
+    transform: rotate(-12deg); box-shadow: 0 2px 6px rgba(0,0,0,.25);
+  }
+  /* épaisseur du papier, visible quand la feuille est de profil */
+  .edge {
+    position: absolute; top: 0; bottom: 0; width: 3px; background: linear-gradient(#ece8f2, #cfc9da);
+    border-radius: 2px;
+  }
+  .edge.left { left: -1.5px; transform: rotateY(-90deg); }
+  .edge.right { right: -1.5px; transform: rotateY(90deg); }
+  .floor {
+    position: absolute; left: 8%; right: 8%; bottom: -26px; height: 18px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(0,0,0,.55), transparent);
+    transform: scaleX(var(--fs, 1)); pointer-events: none;
+  }
+
+  /* ───── colonne de droite ───── */
+  .side { min-width: 0; }
+  .side .meta { margin: 0 0 8px; }
+  .text { color: var(--muted); max-width: 46ch; margin: 0 0 20px; }
+  .switch {
+    position: relative; display: inline-grid; grid-template-columns: 1fr 1fr;
+    padding: 4px; margin-bottom: 28px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-2);
+  }
+  .switch button {
+    position: relative; z-index: 1; appearance: none; border: 0; background: none; cursor: pointer;
+    padding: 7px 18px; border-radius: 999px; font: 600 .9rem/1.2 inherit; color: var(--muted);
+    transition: color .3s ease;
+  }
+  .switch button[aria-pressed='true'] { color: #15121f; }
+  .thumb {
+    position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px;
+    background: var(--accent); transition: transform .45s cubic-bezier(.3, 1.4, .5, 1);
+  }
+  .switch[data-at='en'] .thumb { transform: translateX(100%); }
+  .pill.ghost { border-color: var(--line); color: var(--text); background: transparent; }
+  .pill.ghost:hover { border-color: rgba(255,255,255,.35); }
+  .code {
+    font-size: .7rem; letter-spacing: .06em; padding: 1px 6px; border-radius: 6px;
+    background: rgba(255,255,255,.1); color: var(--accent);
+  }
+  .hint { margin: 18px 0 0; font-size: .8rem; color: var(--muted); opacity: .75; }
+  .h-touch { display: none; }
+  @media (hover: none) { .h-fine { display: none; } .h-touch { display: inline; } }
+
+  /* Téléphone : la feuille au-dessus, centrée */
+  @media (max-width: 700px) {
+    .cvcard { grid-template-columns: 1fr; gap: 20px; justify-items: center; text-align: center; margin-top: -8px; --w: min(62vw, 250px); }
+    .text { margin-left: auto; margin-right: auto; }
+    .btn-row { justify-content: center; }
+  }
+
+  /* Mouvement réduit : pas de 3D, fondu entre les deux faces */
+  .cvcard.rm .sheet { transform: none !important; cursor: pointer; }
+  .cvcard.rm .face { backface-visibility: visible; -webkit-backface-visibility: visible; transform: none; transition: opacity .35s ease; }
+  .cvcard.rm .face::after, .cvcard.rm .edge { display: none; }
+  .cvcard.rm .sheet[data-at='fr'] .face[data-face='en'],
+  .cvcard.rm .sheet[data-at='en'] .face[data-face='fr'] { opacity: 0; }
+  .cvcard.rm .thumb { transition: none; }
+</style>
+
+<script>
+  // ───────── CONFIG ─────────
+  const DRAG = 0.55;        // degrés de rotation par pixel glissé
+  const FLICK = 160;        // ms de « lancer » ajoutées à la position au relâchement
+  const STIFF = 0.075;      // raideur du ressort qui ramène la feuille sur une face
+  const DAMP = 0.8;         // amortissement (plus bas = moins de rebond)
+  const TILT_X = 10, TILT_Y = 14; // inclinaison max vers le curseur (degrés)
+  const CLICK_SLOP = 6;     // au-delà de ce déplacement (px), ce n'est plus un clic
+  const TEASE = 3.2;        // petit élan donné à la feuille la première fois qu'elle apparaît
+
+  type Lang = 'fr' | 'en';
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  document.querySelectorAll<HTMLElement>('[data-cvcard]').forEach((root) => {
+    const langs = (root.dataset.langs || 'fr').split(',') as Lang[];
+    const two = langs.length > 1;
+    const stage = root.querySelector<HTMLElement>('[data-stage]')!;
+    const sheet = root.querySelector<HTMLAnchorElement>('[data-sheet]')!;
+    const floor = root.querySelector<HTMLElement>('[data-floor]')!;
+    const open = root.querySelector<HTMLAnchorElement>('[data-open]')!;
+    const dl = root.querySelector<HTMLAnchorElement>('[data-dl]')!;
+    const code = root.querySelector<HTMLElement>('[data-code]')!;
+    const sw = root.querySelector<HTMLElement>('.switch');
+    const btns = [...root.querySelectorAll<HTMLButtonElement>('[data-to]')];
+    const pdf: Record<Lang, string> = { fr: root.dataset.pdfFr!, en: root.dataset.pdfEn! };
+    const label: Record<Lang, string> = { fr: 'Ouvrir le CV en français (PDF)', en: 'Open the resume in English (PDF)' };
+    if (reduced) root.classList.add('rm');
+
+    // angle 0 = recto (langs[0]), 180 = verso (langs[1])
+    let angle = 0, vel = 0, target = 0;
+    let tx = 0, ty = 0, tiltX = 0, tiltY = 0; // inclinaison visée / actuelle
+    let face: Lang = langs[0];
+    let raf = 0, last = 0, touched = false;
+
+    const faceOf = (a: number): Lang => langs[two ? (((Math.round(a / 180) % 2) + 2) % 2) : 0];
+
+    function show(l: Lang) {
+      face = l;
+      sheet.href = pdf[l]; open.href = pdf[l]; dl.href = pdf[l];
+      sheet.setAttribute('aria-label', label[l]);
+      sheet.dataset.at = l;
+      code.textContent = l.toUpperCase();
+      if (sw) sw.dataset.at = l;
+      btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.to === l)));
+    }
+
+    function render() {
+      const a = angle + tiltY;
+      sheet.style.transform = `rotateX(${tiltX.toFixed(2)}deg) rotateY(${a.toFixed(2)}deg)`;
+      const c = Math.cos((angle * Math.PI) / 180);
+      floor.style.setProperty('--fs', (0.3 + 0.7 * Math.abs(c)).toFixed(3));
+      // reflet : glisse avec l'angle (modulo un demi-tour) et l'inclinaison
+      const m = ((((angle % 180) + 180) % 180) / 180); // 0..1 sur chaque demi-tour
+      const sx = 100 - (m * 100 + tiltY * 2.2);
+      root.style.setProperty('--sx', `${Math.max(-20, Math.min(120, sx)).toFixed(1)}%`);
+      root.style.setProperty('--so', (0.25 + 0.5 * Math.sin(m * Math.PI) + Math.abs(tiltY) / 60).toFixed(3));
+      // la face qui s'éloigne s'assombrit un peu
+      root.style.setProperty('--shade', (0.35 * (1 - Math.max(0, c))).toFixed(3));
+      root.style.setProperty('--shade-b', (0.35 * (1 - Math.max(0, -c))).toFixed(3));
+    }
+
+    let dragging = false;
+    function frame(now: number) {
+      const steps = last ? Math.max(1, Math.min(4, Math.round((now - last) / 16.7))) : 1;
+      last = now;
+      for (let i = 0; i < steps; i++) {
+        if (!dragging) { vel = (vel + (target - angle) * STIFF) * DAMP; angle += vel; }
+        tiltX += (tx - tiltX) * 0.12; tiltY += (ty - tiltY) * 0.12;
+      }
+      const busy = dragging || Math.abs(target - angle) > 0.05 || Math.abs(vel) > 0.05
+        || Math.abs(tx - tiltX) > 0.05 || Math.abs(ty - tiltY) > 0.05;
+      if (!busy) { angle = target; vel = 0; tiltX = tx; tiltY = ty; }
+      // renormalise pour garder des angles petits
+      if (!busy && Math.abs(angle) >= 720) { const k = Math.trunc(angle / 360) * 360; angle -= k; target -= k; }
+      render();
+      raf = busy ? requestAnimationFrame(frame) : 0;
+      if (!raf) last = 0;
+    }
+    const wake = () => { if (!raf && !reduced) raf = requestAnimationFrame(frame); };
+
+    // aller vers une langue : la face la plus proche, et à égalité on continue dans le même sens
+    function go(l: Lang, instant = false) {
+      if (!two || !langs.includes(l)) return;
+      const base = langs.indexOf(l) * 180;
+      target = base + 360 * Math.floor((angle - base) / 360 + 0.5);
+      show(l);
+      if (instant || reduced) { angle = target; vel = 0; render(); return; }
+      wake();
+    }
+
+    btns.forEach((b) => b.addEventListener('click', () => { touched = true; go(b.dataset.to as Lang); }));
+
+    // ───── glisser pour tourner ─────
+    let startX = 0, startY = 0, startA = 0, moved = 0, pid = -1;
+    let samples: { t: number; a: number }[] = [];
+    if (two) {
+      sheet.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        pid = e.pointerId; startX = e.clientX; startY = e.clientY; startA = angle; moved = 0;
+        samples = [{ t: e.timeStamp, a: angle }];
+      });
+      sheet.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== pid) return;
+        const dx = e.clientX - startX, dy = e.clientY - startY;
+        moved = Math.max(moved, Math.hypot(dx, dy));
+        if (!dragging && Math.abs(dx) > CLICK_SLOP && Math.abs(dx) > Math.abs(dy)) {
+          dragging = true; touched = true; vel = 0;
+          try { sheet.setPointerCapture(pid); } catch (err) {}
+          wake();
+        }
+        if (dragging && !reduced) {
+          angle = startA + dx * DRAG;
+          samples.push({ t: e.timeStamp, a: angle });
+          if (samples.length > 6) samples.shift();
+        }
+      });
+      const end = (e: PointerEvent) => {
+        if (e.pointerId !== pid) return;
+        pid = -1;
+        if (!dragging) return;
+        dragging = false;
+        if (reduced) { // simple balayage : change de face
+          const dx = e.clientX - startX;
+          if (Math.abs(dx) > 30) go(face === langs[0] ? langs[1] : langs[0]);
+          return;
+        }
+        const s0 = samples[0], s1 = samples[samples.length - 1];
+        const v = s1 && s0 && s1.t > s0.t ? (s1.a - s0.a) / (s1.t - s0.t) : 0; // degrés / ms
+        target = Math.round((angle + v * FLICK) / 180) * 180;
+        vel = v * 16.7 * 0.6;
+        show(faceOf(target));
+        wake();
+      };
+      sheet.addEventListener('pointerup', end);
+      sheet.addEventListener('pointercancel', end);
+    }
+    // un glissé n'ouvre pas le PDF
+    sheet.addEventListener('click', (e) => { if (moved > CLICK_SLOP) { e.preventDefault(); moved = 0; } });
+    sheet.addEventListener('dragstart', (e) => e.preventDefault());
+
+    // clavier : flèches gauche / droite sur la feuille
+    sheet.addEventListener('keydown', (e) => {
+      if (!two || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault(); touched = true;
+      go(face === langs[0] ? langs[1] : langs[0]);
+    });
+
+    // ───── inclinaison vers le curseur ─────
+    if (canHover && !reduced) {
+      stage.addEventListener('pointermove', (e) => {
+        const r = stage.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+        tx = -y * 2 * TILT_X; ty = x * 2 * TILT_Y;
+        if (dragging) ty *= 0.3;
+        wake();
+      });
+      stage.addEventListener('pointerleave', () => { tx = ty = 0; wake(); });
+    }
+
+    // ───── suit la langue du site ─────
+    const html = document.documentElement;
+    const siteLang = (): Lang => (html.dataset.lang === 'en' ? 'en' : 'fr');
+    go(siteLang(), true);
+    new MutationObserver(() => go(siteLang())).observe(html, { attributes: true, attributeFilter: ['data-lang'] });
+
+    // ───── petit élan la première fois que la feuille apparaît ─────
+    if (two && !reduced && 'IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        if (!entries.some((en) => en.isIntersecting)) return;
+        io.disconnect();
+        setTimeout(() => { if (!touched && !dragging) { vel += TEASE * 3; wake(); } }, 500);
+      }, { threshold: 0.6 });
+      io.observe(stage);
+    }
+
+    render();
+  });
+</script>

@@ -1,4 +1,5 @@
 ---
+import CvCard from '../components/CvCard.astro';
 import fs from 'node:fs';
 import Base from '../layouts/Base.astro';
 import { url } from '../utils';
@@ -22,14 +23,7 @@ const skills = [
     <p class="lead" data-l="fr">Étudiant ingénieur à Télécom SudParis (Institut Polytechnique de Paris), curieux de tout ce qui mêle code, données et idées visuelles. J’aime construire des choses qu’on peut toucher : un jeu, une app, une expérience interactive.</p>
     <p class="lead" data-l="en">Engineering student at Télécom SudParis (Institut Polytechnique de Paris), curious about anything that mixes code, data and visual ideas. I like building things people can actually play with: a game, an app, an interactive experiment.</p>
 
-    {(cv.fr || cv.en) && (
-      <div class="btn-row cv">
-        {cv.fr && <a class="pill solid" data-magnetic data-l="fr" href={url('/cv/cv-fr.pdf')} download>Télécharger mon CV (PDF)</a>}
-        {cv.en && <a class="pill solid" data-magnetic data-l="en" href={url('/cv/cv-en.pdf')} download>Download my resume (PDF)</a>}
-        {cv.fr && !cv.en && <a class="pill solid" data-magnetic data-l="en" href={url('/cv/cv-fr.pdf')} download>Download my resume (PDF, French)</a>}
-        {cv.en && !cv.fr && <a class="pill solid" data-magnetic data-l="fr" href={url('/cv/cv-en.pdf')} download>Télécharger mon CV (PDF, anglais)</a>}
-      </div>
-    )}
+    <CvCard fr={cv.fr} en={cv.en} />
 
     <section class="section">
       <h2><span data-l="fr">Parcours</span><span data-l="en">Education and experience</span></h2>
