@@ -1,0 +1,194 @@
+---
+// Hero vidéo abstrait : une de mes vidéos, très floutée (flou intégré au fichier), cadrée à droite
+// et fondue dans le fond à gauche, titre à gauche. Deux plans : cascade (boomerang) et ski (boucle en fondu). Curseur de flou.
+// Thème sombre (couleurs du site) ou clair (comme l'exemple), au choix.
+import { url } from '../../utils';
+
+const clips = [
+  { id: 'cascade', fr: 'Cascade', en: 'Waterfall' },
+  { id: 'ski', fr: 'Ski', en: 'Ski' },
+];
+const base = url('/videos/hero/');
+---
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap" />
+
+<section class="video-hero" data-video-hero data-base={base}>
+  <div class="vh-media" aria-hidden="true">
+    <video class="vh-video" src={`${base}cascade.mp4`} poster={`${base}cascade.webp`} muted loop playsinline preload="auto" disablepictureinpicture></video>
+  </div>
+  <div class="vh-fade" aria-hidden="true"></div>
+  <div class="vh-grain" aria-hidden="true"></div>
+
+  <div class="vh-copy">
+    <h1>
+      <span data-l="fr">Code, data<br />et <em>curiosité</em>.</span>
+      <span data-l="en">Code, data<br />and <em>curiosity</em>.</span>
+    </h1>
+    <p>
+      <span data-l="fr">Élève ingénieur à Télécom SudParis. Je construis des outils autour de la donnée, et des expériences pour le plaisir.</span>
+      <span data-l="en">Engineering student at Télécom SudParis. I build data tools, and experiments for fun.</span>
+    </p>
+    <div class="vh-cta">
+      <a class="vh-btn solid" href={url('/projects')}><span data-l="fr">Voir les projets</span><span data-l="en">See projects</span></a>
+      <a class="vh-btn" href={url('/lab')}><span data-l="fr">Ouvrir le lab</span><span data-l="en">Open the lab</span></a>
+    </div>
+  </div>
+
+  <div class="vh-controls" role="group" aria-label="Vidéo">
+    {clips.map((c, i) => (
+      <button type="button" class="vh-clip" data-clip={c.id} aria-pressed={i === 0 ? 'true' : 'false'}>
+        <span data-l="fr">{c.fr}</span><span data-l="en">{c.en}</span>
+      </button>
+    ))}
+    <div class="vh-blur">
+      <button type="button" class="vh-blur-toggle" aria-expanded="false" aria-controls="vh-blur-range"><span data-l="fr">Flou</span><span data-l="en">Blur</span></button>
+      <span class="vh-blur-track"><input id="vh-blur-range" type="range" min="0" max="40" step="1" value="10" aria-label="Flou / Blur" tabindex="-1" /><output>10</output></span>
+    </div>
+    <button type="button" class="vh-theme" aria-label="Thème clair / sombre">
+      <span class="t-dark"><span data-l="fr">Clair</span><span data-l="en">Light</span></span>
+      <span class="t-light"><span data-l="fr">Sombre</span><span data-l="en">Dark</span></span>
+    </button>
+    <button type="button" class="vh-play" aria-label="Pause">
+      <svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3" height="11" rx="1" /><rect x="9.5" y="2.5" width="3" height="11" rx="1" /></svg>
+      <svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.8v10.4a.6.6 0 0 0 .9.5l8.3-5.2a.6.6 0 0 0 0-1L5.4 2.3a.6.6 0 0 0-.9.5Z" /></svg>
+    </button>
+  </div>
+
+  <div class="content"><slot /></div>
+</section>
+
+<style>
+  .video-hero {
+    --vh-bg: #0f0e14; --vh-ink: #f4f1ea; --vh-soft: rgba(244,241,234,.7);
+    position: relative; width: 100%; height: 100svh; min-height: 520px; overflow: hidden;
+    background: var(--vh-bg); color: var(--vh-ink); transition: background .5s ease, color .5s ease;
+  }
+  :global(html.hero-light) .video-hero { --vh-bg: #f6f5f1; --vh-ink: #14121a; --vh-soft: rgba(20,18,26,.68); }
+
+  /* La vidéo occupe la droite ; un dégradé couleur du fond la fait disparaître vers la gauche,
+     en haut et en bas (pas de mask-image : marche dans tous les navigateurs) */
+  .vh-media { position: absolute; top: 0; bottom: 0; right: 0; width: 78%; overflow: hidden; }
+  .vh-fade { position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background:
+      linear-gradient(to right, var(--vh-bg) 0%, var(--vh-bg) 24%, color-mix(in srgb, var(--vh-bg) 85%, transparent) 34%, color-mix(in srgb, var(--vh-bg) 45%, transparent) 46%, transparent 62%),
+      linear-gradient(to bottom, var(--vh-bg) 0%, transparent 14%, transparent 84%, var(--vh-bg) 100%);
+    transition: background .5s ease; }
+  .vh-video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.12); filter: blur(var(--vh-blur, 10px)); }
+  /* grain léger : casse les aplats du flou */
+  .vh-grain { position: absolute; inset: 0; pointer-events: none; opacity: .09; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+  .vh-copy { position: absolute; z-index: 3; left: clamp(24px, 6vw, 96px); bottom: clamp(56px, 14vh, 150px); max-width: min(520px, 44vw); }
+  h1 { margin: 0; font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; font-size: clamp(2.6rem, 5vw, 4.6rem); line-height: .98; letter-spacing: -0.015em; }
+  h1 em { font-style: italic; }
+  p { margin: 18px 0 0; max-width: 40ch; font-size: .95rem; line-height: 1.5; color: var(--vh-soft); }
+  .vh-cta { display: flex; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+  .vh-btn { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; font-size: .88rem; text-decoration: none; color: var(--vh-ink); border: 1px solid color-mix(in srgb, var(--vh-ink) 30%, transparent); transition: background .2s, color .2s; }
+  .vh-btn.solid { background: var(--vh-ink); color: var(--vh-bg); border-color: transparent; }
+  .vh-btn:not(.solid):hover { background: color-mix(in srgb, var(--vh-ink) 10%, transparent); }
+
+  .content { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  .content :global(a), .content :global(button) { pointer-events: auto; }
+
+  .vh-controls { position: absolute; z-index: 5; right: 28px; top: 88px; display: flex; gap: 8px; align-items: center; }
+  .vh-controls button {
+    font: inherit; font-size: .82rem; color: #fff; cursor: pointer; height: 34px; border-radius: 999px; padding: 0 14px;
+    background: rgba(20,18,26,.28); border: 1px solid rgba(255,255,255,.28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  /* Bouton « Flou » : replié il ne montre que le mot ; au clic la pilule s'allonge et le curseur apparaît */
+  .vh-blur { display: flex; align-items: center; height: 34px; border-radius: 999px; overflow: hidden; color: #fff;
+    background: rgba(20,18,26,.28); border: 1px solid rgba(255,255,255,.28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: background .3s ease, border-color .3s ease; }
+  .vh-controls .vh-blur-toggle { background: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; height: 100%; padding: 0 14px; }
+  /* ouverture lente et douce : la pilule s'allonge, puis le curseur arrive en glissant, du flou au net */
+  .vh-blur-track { --ease: cubic-bezier(.65,0,.15,1); display: flex; align-items: center; gap: 10px; max-width: 0; overflow: hidden; padding-right: 0;
+    transition: max-width 1.1s var(--ease), padding 1.1s var(--ease); }
+  .vh-blur-track > * { opacity: 0; filter: blur(6px); transform: translateX(-14px);
+    transition: opacity .7s ease, filter .9s ease, transform 1s var(--ease); }
+  .vh-blur.open .vh-blur-track { max-width: 160px; padding-right: 14px; }
+  .vh-blur.open .vh-blur-track > * { opacity: 1; filter: blur(0); transform: none; transition-delay: .35s; }
+  .vh-blur.open .vh-blur-track > output { transition-delay: .55s; }
+  .vh-blur { transition: background .9s ease, border-color .9s ease; }
+  .vh-blur.open { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.45); }
+  .vh-blur input { width: 96px; accent-color: #fff; margin: 0; }
+  .vh-blur output { min-width: 2ch; font-size: .78rem; font-variant-numeric: tabular-nums; opacity: .8; }
+  .vh-controls .vh-clip[aria-pressed='true'] { background: rgba(255,255,255,.92); color: #15131c; border-color: transparent; }
+  .vh-controls .vh-play { width: 34px; padding: 0; display: grid; place-items: center; }
+  .vh-play svg { width: 13px; height: 13px; fill: currentColor; }
+  .vh-play .i-play, .video-hero.paused .vh-play .i-pause { display: none; }
+  .video-hero.paused .vh-play .i-play { display: block; }
+  .vh-theme .t-light { display: none; }
+  :global(html.hero-light) .vh-theme .t-dark { display: none; }
+  :global(html.hero-light) .vh-theme .t-light { display: inline; }
+
+  /* Thème clair : la barre du haut passe en encre sombre (sauf menu téléphone ouvert) */
+  :global(html.hero-light:not(.menu-open) .nav .logo), :global(html.hero-light:not(.menu-open) .nav .links a), :global(html.hero-light:not(.menu-open) .nav .lang) { color: #14121a; }
+  :global(html.hero-light:not(.menu-open) .nav .lang) { border-color: rgba(20,18,26,.2); }
+  :global(html.hero-light[data-lang] .nav .lang [data-v]) { color: rgba(20,18,26,.45); }
+  :global(html.hero-light[data-lang="fr"] .nav .lang [data-v="fr"]), :global(html.hero-light[data-lang="en"] .nav .lang [data-v="en"]) { color: #14121a; }
+  :global(html.hero-light:not(.menu-open) .nav .burger span) { background: #14121a; }
+  :global(html.hero-light:not(.menu-open) .nav .contact) { color: #14121a; border-color: rgba(20,18,26,.22); background: rgba(255,255,255,.55); }
+  :global(html.hero-light .video-hero .content .meta) { color: rgba(20,18,26,.7); }
+  :global(html.hero-light .video-hero .content .pill) { color: #14121a; border-color: rgba(20,18,26,.25); background: rgba(255,255,255,.5); }
+
+  @media (max-width: 820px) {
+    .vh-media { width: 100%; }
+    .vh-fade { background: linear-gradient(to bottom, transparent 0%, transparent 30%, color-mix(in srgb, var(--vh-bg) 70%, transparent) 55%, var(--vh-bg) 80%); }
+    .vh-copy { left: 20px; right: 20px; bottom: 40px; max-width: none; }
+    .vh-controls { right: 18px; left: 18px; top: 132px; flex-wrap: wrap; justify-content: flex-end; }
+    .vh-blur input { width: 72px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .vh-blur-track, .vh-blur-track > * { transition: none; } }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-video-hero]').forEach((root) => {
+    const video = root.querySelector<HTMLVideoElement>('video')!;
+    const base = root.dataset.base!;
+    const clipBtns = [...root.querySelectorAll<HTMLButtonElement>('.vh-clip')];
+    const playBtn = root.querySelector<HTMLButtonElement>('.vh-play')!;
+    const themeBtn = root.querySelector<HTMLButtonElement>('.vh-theme')!;
+    const blurBox = root.querySelector<HTMLElement>('.vh-blur')!;
+    const blurBtn = root.querySelector<HTMLButtonElement>('.vh-blur-toggle')!;
+    const blur = root.querySelector<HTMLInputElement>('.vh-blur input')!;
+    const blurOut = root.querySelector<HTMLOutputElement>('.vh-blur output')!;
+    const setBlur = () => { root.style.setProperty('--vh-blur', blur.value + 'px'); blurOut.value = blur.value; };
+    const openBlur = (o: boolean) => { blurBox.classList.toggle('open', o); blurBtn.setAttribute('aria-expanded', String(o)); blur.tabIndex = o ? 0 : -1; if (o) blur.focus({ preventScroll: true }); };
+    blurBtn.addEventListener('click', () => openBlur(!blurBox.classList.contains('open')));
+    document.addEventListener('pointerdown', (e) => { if (!blurBox.contains(e.target as Node)) openBlur(false); });
+    blurBox.addEventListener('keydown', (e) => { if (e.key === 'Escape') { openBlur(false); blurBtn.focus(); } });
+    blur.addEventListener('input', setBlur); setBlur();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let clip = 'cascade';
+    let userPaused = reduced; // mouvement réduit : image fixe, lecture seulement sur demande
+    let visible = true;
+
+    const setPaused = (p: boolean) => { root.classList.toggle('paused', p); playBtn.setAttribute('aria-label', p ? 'Lecture' : 'Pause'); };
+    const sync = () => {
+      if (!userPaused && visible && !document.hidden) video.play().catch(() => setPaused(true));
+      else video.pause();
+    };
+    video.addEventListener('play', () => setPaused(false));
+    video.addEventListener('pause', () => setPaused(true));
+
+    clipBtns.forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.clip === clip) return;
+      clip = b.dataset.clip!;
+      clipBtns.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      video.poster = `${base}${clip}.webp`;
+      video.src = `${base}${clip}.mp4`;
+      sync();
+    }));
+    playBtn.addEventListener('click', () => { userPaused = !video.paused; sync(); });
+    themeBtn.addEventListener('click', () => document.documentElement.classList.toggle('hero-light'));
+    // la page suivante ne doit pas hériter du thème clair
+    addEventListener('pagehide', () => document.documentElement.classList.remove('hero-light'));
+
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; sync(); }).observe(root);
+    document.addEventListener('visibilitychange', sync);
+    setPaused(userPaused);
+    sync();
+  });
+</script>

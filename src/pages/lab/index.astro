@@ -138,7 +138,7 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
   const DRAG_THRESHOLD = 6;   // px avant qu'un appui souris devienne un glisser (carrousel)
   const SWIPE_RATIO = 0.18;   // fraction de largeur à glisser pour changer de diapo
   const SORTS = ['stars', 'alpha', 'cat'] as const;
-  const CAT_ORDER = ['revelation', 'generatif', 'webgl', 'simulation']; // ordre du tri par catégorie
+  const CAT_ORDER = ['revelation', 'video', 'generatif', 'webgl', 'simulation']; // ordre du tri par catégorie
 
   type Sort = (typeof SORTS)[number];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
