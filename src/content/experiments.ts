@@ -13,11 +13,12 @@ export interface Experiment {
   thumb?: string;         // aperçu (chemin dans public/), sinon carte texte
 }
 
-export type CategoryId = 'revelation' | 'generatif' | 'webgl' | 'simulation';
+export type CategoryId = 'revelation' | 'video' | 'generatif' | 'webgl' | 'simulation';
 
 // Catégories du lab, dans l'ordre d'affichage (barre de filtres et tri par catégorie)
 export const categories: Record<CategoryId, { label: string; labelEn: string; color: string }> = {
   revelation: { label: 'Révélation d’image', labelEn: 'Image reveal', color: '#ffa8cf' },
+  video: { label: 'Vidéo', labelEn: 'Video', color: '#c9b8ff' },
   generatif: { label: 'Génératif', labelEn: 'Generative', color: '#8fe6d0' },
   webgl: { label: 'WebGL', labelEn: 'WebGL', color: '#8ccfff' },
   simulation: { label: 'Simulation et algorithmes', labelEn: 'Simulation & algorithms', color: '#ffd29a' },
@@ -203,5 +204,18 @@ export const experiments: Experiment[] = [
     stars: 1,
     category: 'generatif',
     thumb: '/images/lab/thumbs/petales.webp',
+  },
+  {
+    slug: 'hero-video',
+    title: 'Hero vidéo',
+    titleEn: 'Video hero',
+    date: '2026-12',
+    description: 'Une de mes vidéos (une cascade des Alpes ou une descente à ski) passe floutée derrière le titre, cadrée à droite et fondue dans le fond vers la gauche. Un curseur règle le flou, un bouton passe en thème clair. Pause hors écran.',
+    descriptionEn: 'One of my videos (an Alpine waterfall or a ski run) plays blurred behind the title, framed on the right and faded into the background on the left. A slider sets the blur, a button switches to a light theme. Paused off screen.',
+    tags: ['vidéo', 'ffmpeg', 'css'],
+    copy: false,
+    stars: 2,
+    category: 'video',
+    thumb: '/images/lab/thumbs/video-hero.webp',
   },
 ];
