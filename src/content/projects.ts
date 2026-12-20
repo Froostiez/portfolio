@@ -42,8 +42,8 @@ export const projects: Project[] = [
     video: P + 'dtc/dtc-demo.mp4',
     videoPoster: P + 'dtc/dtc-demo-poster.webp',
     link: 'https://tsp-uc3m.github.io/digital-thread-copilot/',
-    linkLabel: 'Documentation',
-    linkLabelEn: 'Documentation',
+    linkLabel: 'Survol 3D du projet',      // le clic ouvre le survol (DtcFlythrough) ; Ctrl + clic : la documentation
+    linkLabelEn: '3D flythrough of the project',
   },
   {
     title: 'Vegamon',

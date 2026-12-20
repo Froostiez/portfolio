@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import Coin from '../components/Coin.astro';
+import DtcFlythrough from '../components/DtcFlythrough.astro';
 import { projects } from '../content/projects';
 import { url } from '../utils';
 
@@ -69,6 +70,7 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
     <button class="close" type="button" aria-label="Fermer">×</button>
     <video controls playsinline preload="none"></video>
   </dialog>
+  <DtcFlythrough />
 </Base>
 
 <script>
