@@ -114,8 +114,10 @@ const touchFr = labelTouchFr ?? (labelFr === 'Bouge pour révéler' ? 'Glisse po
       return { dx: (w - dw) / 2, dy: (h - dh) / 2, dw, dh };
     }
 
+    // Taille de mise en page (offsetWidth/Height) : ignore les transformations CSS d'un parent,
+    // par exemple la rotation de la carte postale de l'intro au sceau.
     function resize() {
-      const r = hero.getBoundingClientRect();
+      const r = { width: hero.offsetWidth, height: hero.offsetHeight };
       W = Math.max(1, Math.round(r.width));
       H = Math.max(1, Math.round(r.height));
       dpr = Math.min(devicePixelRatio || 1, 2);
@@ -278,7 +280,7 @@ const touchFr = labelTouchFr ?? (labelFr === 'Bouge pour révéler' ? 'Glisse po
     // Taille d'image selon les pixels réellement couverts : en "cover", un écran en portrait
     // ne montre qu'une tranche verticale de l'image 16:9, qui doit donc être bien plus large que l'écran.
     const pick = () => {
-      const r = hero.getBoundingClientRect();
+      const r = { width: hero.offsetWidth, height: hero.offsetHeight };
       const d = Math.min(devicePixelRatio || 1, 2);
       const need = Math.max(r.width * d, r.height * d * (16 / 9));
       if (need <= 1280 * 1.1) return 'Sm';
