@@ -4,6 +4,7 @@ import Coin from '../components/Coin.astro';
 import DtcFlythrough from '../components/DtcFlythrough.astro';
 import { projects } from '../content/projects';
 import { url } from '../utils';
+import ProjectsReveal from '../components/ProjectsReveal.astro';
 
 const badge = { web: 'Web', android: 'Android', pro: 'Projet pro', course: 'Projet de cours', lab: 'Lab' } as const;
 const badgeEn = { web: 'Web', android: 'Android', pro: 'Pro project', course: 'Course project', lab: 'Lab' } as const;
@@ -16,6 +17,7 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
     <!-- Polices des sites des projets, réduites aux lettres des titres (paramètre text) -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@900&family=Saira+Stencil+One&family=Press+Start+2P&family=DM+Sans:wght@700&family=JetBrains+Mono:wght@700&text=MysteriaVEGAMONFIRE!Miette.DigitalThreadCopilot&display=swap" />
   </Fragment>
+  <ProjectsReveal />
   <main class="page">
     <h1>Projects</h1>
     <p class="lead" data-l="fr">Une sélection de ce que j’ai construit.</p>
