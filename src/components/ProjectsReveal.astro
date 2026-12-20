@@ -1,0 +1,327 @@
+---
+/*
+  Clip-path reveal (effet 8 de la vidéo « 10 website effects », façon Metalab).
+  1. Intro épinglée en haut de la page Projets : trois mots dispersés autour d'une fenêtre étroite ;
+     en défilant, le clip-path de la fenêtre s'ouvre jusqu'au plein écran, les mots s'écartent et
+     passent dessous, puis le titre et la liste des projets apparaissent sur le visuel.
+  Au départ la fenêtre n'est qu'un trait vertical.
+  2. Les cartes de la grille s'ouvrent à leur tour au défilement (clip-path inset → 0).
+  Visuel : plis de soie sombres aux reflets violets, en WebGL (dégradé CSS si WebGL est absent).
+  prefers-reduced-motion : intro affichée directement ouverte, sans épinglage ; cartes visibles.
+  Ne modifie pas la page : il suffit de placer <ProjectsReveal /> avant <main> dans projects.astro.
+*/
+import { projects } from '../content/projects';
+const count = String(projects.length).padStart(2, '0');
+---
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&display=swap" />
+
+<section class="pr" aria-labelledby="pr-title">
+  <div class="pr-stage">
+    <!-- mots dispersés (sous la fenêtre) -->
+    <div class="pr-words" aria-hidden="true">
+      <span class="pr-w pr-w1"><span data-l="fr">Ce que</span><span data-l="en">What</span></span>
+      <span class="pr-w pr-w2"><span data-l="fr">je</span><span data-l="en">I</span></span>
+      <span class="pr-w pr-w3"><span data-l="fr">construis</span><span data-l="en">build</span></span>
+      <span class="pr-m pr-m1">Paris · Madrid</span>
+      <span class="pr-m pr-m2"><span class="pr-clock">--:--</span> CET</span>
+      <span class="pr-m pr-m3"><span data-l="fr">Projets</span><span data-l="en">Projects</span> · 2026</span>
+      <span class="pr-m pr-m4">00 → {count}</span>
+      <span class="pr-m pr-m5"><span data-l="fr">Défiler</span><span data-l="en">Scroll</span> ↓</span>
+    </div>
+
+    <!-- fenêtre : le clip-path s'ouvre au défilement -->
+    <div class="pr-window">
+      <canvas class="pr-gl" aria-hidden="true"></canvas>
+      <div class="pr-over">
+        <p class="pr-intro">
+          <span data-l="fr">Depuis l’école d’ingénieurs : des jeux, des outils internes et un copilote LLM, du prototype au produit en ligne.</span>
+          <span data-l="en">Since engineering school: games, internal tools and an LLM copilot, from prototype to a product online.</span>
+        </p>
+        <nav class="pr-list" aria-label="Projets / Projects">
+          <ul>
+            {projects.map((p, i) => <li><button type="button" data-i={i}>{p.title}</button></li>)}
+            <li class="pr-all"><button type="button" data-i="0"><span data-l="fr">Tous les projets</span><span data-l="en">All projects</span> ↓</button></li>
+          </ul>
+        </nav>
+        <h2 id="pr-title" class="pr-title">
+          <span data-l="fr"><span>Ce que je</span><span>construis</span></span>
+          <span data-l="en"><span>What I</span><span>build</span></span>
+        </h2>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>('.pr')!;
+  const stage = root.querySelector<HTMLElement>('.pr-stage')!;
+  const win = root.querySelector<HTMLElement>('.pr-window')!;
+  const canvas = root.querySelector<HTMLCanvasElement>('.pr-gl')!;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const ease = (t: number) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const range = (p: number, a: number, b: number) => clamp((p - a) / (b - a));
+
+  /* ---------- horloge (heure de Madrid) ---------- */
+  const clock = root.querySelector<HTMLElement>('.pr-clock')!;
+  const fmt = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+  const tick = () => { clock.textContent = fmt.format(new Date()); };
+  tick(); setInterval(tick, 20000);
+
+  /* ---------- liste des projets → carte correspondante ---------- */
+  root.querySelectorAll<HTMLButtonElement>('.pr-list button').forEach((b) =>
+    b.addEventListener('click', () => {
+      const cards = document.querySelectorAll<HTMLElement>('.grid > .project');
+      const c = cards[Number(b.dataset.i)];
+      if (!c) return;
+      c.scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth', block: b.closest('.pr-all') ? 'start' : 'center' });
+    })
+  );
+
+  /* ---------- défilement → ouverture de la fenêtre ---------- */
+  let progress = 0, scrollKick = 0, lastY = scrollY;
+  function layout() {
+    const r = root.getBoundingClientRect();
+    const vh = innerHeight, vw = stage.clientWidth;
+    const span = Math.max(1, r.height - vh);
+    const p = reduce.matches ? 1 : clamp(-r.top / span);
+    progress = p;
+    const phone = vw < 700;
+    // fenêtre de départ : un simple trait vertical, qui s'élargit depuis rien (comme sur la vidéo)
+    const w0 = 4;
+    const top0 = vh * (phone ? .12 : .13), bot0 = vh * (phone ? .1 : .12);
+    const e = ease(range(p, 0, .72));
+    const side = ((vw - w0) / 2) * (1 - e);
+    const top = top0 * (1 - e), bot = bot0 * (1 - e);
+    const rad = Math.min(10, (vw / 2 - side) * 2) * (1 - e);
+    win.style.clipPath = `inset(${top.toFixed(1)}px ${side.toFixed(1)}px ${bot.toFixed(1)}px ${side.toFixed(1)}px round ${rad.toFixed(1)}px)`;
+    // les mots sont poussés par les bords de la fenêtre, jusqu'à une limite ; ensuite la fenêtre passe dessus
+    const push = Math.min(vw / 2 - side, vw * (phone ? .05 : .17));
+    root.style.setProperty('--push', `${push.toFixed(1)}px`);
+    root.style.setProperty('--e', e.toFixed(4));
+    root.style.setProperty('--t', ease(range(p, .7, .95)).toFixed(4));
+    root.classList.toggle('pr-open', p > .82);
+    // une fois l'intro passée, la fenêtre (fixe) reste en fond de page : le titre et la liste s'effacent
+    // et le tissu s'assombrit un peu pour que les cartes restent lisibles
+    const leave = clamp((vh - r.bottom) / (vh * .25));
+    root.style.setProperty('--leave', leave.toFixed(4));
+    root.classList.toggle('pr-gone', leave > .5);
+  }
+  let queued = false;
+  const onScroll = () => {
+    scrollKick += Math.abs(scrollY - lastY); lastY = scrollY;
+    if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; layout(); }); }
+  };
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', () => { layout(); sizeGL(); });
+  reduce.addEventListener('change', () => { root.classList.toggle('pr-still', reduce.matches); layout(); draw(performance.now()); });
+  root.classList.toggle('pr-still', reduce.matches);
+  layout();
+
+  /* ---------- visuel WebGL : plis de soie ---------- */
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
+  let prog: WebGLProgram | null = null, uT: WebGLUniformLocation | null = null, uR: WebGLUniformLocation | null = null;
+  if (gl) {
+    const vs = `attribute vec2 a; void main(){ gl_Position = vec4(a,0.,1.); }`;
+    const fs = `
+      precision highp float;
+      uniform float t; uniform vec2 r;
+      void main(){
+        vec2 uv = (gl_FragCoord.xy - .5 * r) / r.y;
+        vec2 p = uv * 1.35;
+        float T = t * .055;
+        // déformation douce du domaine (tissu qui ondule)
+        p += .32 * vec2(sin(p.y * 1.7 + T * 2.1), sin(p.x * 1.3 - T * 1.6));
+        p += .18 * vec2(sin(p.y * 3.1 - T * 1.2 + 1.3), sin(p.x * 2.6 + T * 1.9 + .7));
+        vec3 col = vec3(.012, .008, .03);
+        vec3 vio = vec3(.47, .36, 1.0);
+        vec3 lil = vec3(.79, .72, 1.0);
+        // trois familles de plis croisés, comme le rendu 3D de la vidéo
+        for (int i = 0; i < 3; i++){
+          float fi = float(i);
+          float a = fi * 2.15 + .55;
+          mat2 m = mat2(cos(a), -sin(a), sin(a), cos(a));
+          vec2 q = m * p;
+          float ph = q.x * (2.6 + fi * .7) + sin(q.y * 1.5 + T * (1.3 + fi * .6)) * 1.7 + T * (.8 - fi * 1.1);
+          float s = sin(ph);
+          float c = cos(ph);
+          float edge = pow(1. - abs(s), 40.);                 // liseré très fin (arête du pli)
+          float glow = pow(1. - abs(s), 7.) * .32;            // halo autour de l'arête
+          float face = smoothstep(.0, 1., c) * smoothstep(-.2, .6, s) * .22;  // face éclairée du pli
+          float side = .5 + .5 * sin(q.y * .8 + fi * 2.3 + T * .7);
+          col += vio * (glow + face) * side + lil * edge * side;
+        }
+        // vignette et grain discret
+        col *= 1. - .55 * dot(uv * vec2(.7, .9), uv * vec2(.7, .9));
+        float g = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        col += (g - .5) * .018;
+        gl_FragColor = vec4(col, 1.);
+      }`;
+    const sh = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    prog = gl.createProgram()!;
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) prog = null;
+    if (prog) {
+      gl.useProgram(prog);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(prog, 'a');
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      uT = gl.getUniformLocation(prog, 't');
+      uR = gl.getUniformLocation(prog, 'r');
+    }
+  }
+  if (!prog) root.classList.add('pr-nogl');
+
+  function sizeGL() {
+    if (!gl || !prog) return;
+    const dpr = Math.min(devicePixelRatio || 1, stage.clientWidth < 700 ? 1.25 : 1.5);
+    const w = Math.round(stage.clientWidth * dpr), h = Math.round(innerHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
+  }
+  let simT = 40, last = performance.now();
+  function draw(now: number) {
+    if (!gl || !prog) return;
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    // le tissu ondule doucement, et un peu plus vite quand on fait défiler
+    simT += reduce.matches ? 0 : dt * (1 + Math.min(6, scrollKick * .02));
+    scrollKick *= .9;
+    gl.uniform1f(uT, simT);
+    gl.uniform2f(uR, canvas.width, canvas.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  sizeGL();
+  let visible = false, raf = 0;
+  const loop = (now: number) => { raf = 0; draw(now); if (visible && !reduce.matches) raf = requestAnimationFrame(loop); };
+  new IntersectionObserver(([en]) => {
+    visible = en.isIntersecting || en.boundingClientRect.bottom < 0; // aussi en fond, sous les cartes
+    if (visible && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+  }).observe(root);
+  draw(performance.now());
+
+  /* ---------- cartes : ouverture en clip-path au défilement ---------- */
+  if (!reduce.matches && 'IntersectionObserver' in window) {
+    const cards = [...document.querySelectorAll<HTMLElement>('.grid > .project')];
+    document.documentElement.classList.add('pr-armed');
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (!en.isIntersecting) return; // seuil 0 et marge en bas : la carte s'ouvre juste avant d'entrer dans la vue
+        const c = en.target as HTMLElement;
+        io.unobserve(c);
+        // décalage selon la colonne, pour une vague de gauche à droite
+        const cols = getComputedStyle(c.parentElement!).gridTemplateColumns.split(' ').length || 1;
+        c.style.setProperty('--pr-d', `${(cards.indexOf(c) % cols) * 60}ms`);
+        c.classList.add('pr-in');
+        setTimeout(() => { c.classList.add('pr-done'); c.style.removeProperty('--pr-d'); }, 1000);
+      });
+    }, { rootMargin: '0px 0px 15% 0px', threshold: 0 });
+    cards.forEach((c) => io.observe(c));
+  }
+</script>
+
+<style>
+  .pr { position: relative; height: 290vh; height: 290svh; background: var(--bg); }
+  .pr-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+  .pr-still { height: 100vh; height: 100svh; }
+
+  /* mots dispersés */
+  .pr-words { position: absolute; inset: 0; color: var(--text); }
+  .pr-w {
+    position: absolute; font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif; font-weight: 300;
+    font-size: clamp(3rem, 6vw, 7rem); line-height: 1; letter-spacing: -.02em; white-space: nowrap;
+    will-change: transform;
+  }
+  /* mots en escalier autour du trait (comme l'exemple) : « Ce que » et « construis » à gauche, « je » à droite ;
+     les bords de la fenêtre les poussent en s'ouvrant (--push), puis la fenêtre passe dessus */
+  .pr-w1 { right: calc(50% + var(--push, 2px) + 1.2vw); top: 20%; }
+  .pr-w2 { left: calc(50% + var(--push, 2px) + 1.2vw); top: 41%; }
+  .pr-w3 { right: calc(50% + var(--push, 2px) + 1.2vw); top: 60%; }
+  .pr-m { position: absolute; font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .pr-m1 { left: calc(50% + var(--push, 2px) + 1.6vw); top: 30%; }
+  .pr-m2 { left: calc(50% + var(--push, 2px) + 1.6vw); top: 72%; }
+  .pr-m3 { right: 3.5vw; top: 14%; }
+  .pr-m4 { right: calc(50% + 4vw); bottom: 5%; }
+  .pr-m5 { left: calc(50% + 4vw); bottom: 5%; opacity: calc(1 - var(--e, 0) * 3); }
+
+  /* fenêtre */
+  .pr-window { position: fixed; inset: 0; clip-path: inset(13% calc(50% - 2px) 12% calc(50% - 2px)); background: #05030c; will-change: clip-path; }
+  /* trait de départ bien visible (clair sur le fond sombre), qui s'efface quand la fenêtre s'élargit */
+  .pr-window::after { content: ''; position: absolute; inset: 0; background: var(--text); opacity: calc(1 - var(--e, 0) * 40); pointer-events: none; }
+  .pr-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transform: scale(calc(1.1 - var(--e, 0) * .1)); filter: brightness(calc(1 - var(--leave, 0) * .45)); }
+  .pr-nogl .pr-window {
+    background:
+      radial-gradient(60% 40% at 30% 30%, rgba(120, 92, 255, .55), transparent 70%),
+      radial-gradient(50% 60% at 75% 70%, rgba(201, 184, 255, .35), transparent 70%),
+      linear-gradient(135deg, #05030c, #140c2e 55%, #05030c);
+  }
+
+  /* contenu affiché une fois la fenêtre ouverte */
+  .pr-over { position: absolute; inset: 0; color: #fff; opacity: calc(var(--t, 0) * (1 - var(--leave, 0))); transform: translateY(calc((1 - var(--t, 0)) * 24px)); pointer-events: none; }
+  .pr-open:not(.pr-gone) .pr-over { pointer-events: auto; }
+  .pr-title {
+    position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); margin: 0;
+    font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif; font-weight: 300;
+    font-size: clamp(2.6rem, 6vw, 6rem); line-height: .95; letter-spacing: -.02em; white-space: nowrap;
+  }
+  .pr-title > span > span { display: block; }
+  .pr-title > span > span + span { padding-left: 1.6em; }
+  .pr-intro { position: absolute; right: 7vw; top: 20%; max-width: 30ch; margin: 0; font-size: .82rem; line-height: 1.5; color: rgba(255, 255, 255, .78); }
+  .pr-list { position: absolute; left: 3.5vw; bottom: 12%; }
+  .pr-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .pr-list button {
+    font: inherit; font-size: .74rem; color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .06);
+    border: 1px solid rgba(255, 255, 255, .12); border-radius: 4px; padding: 2px 8px; cursor: pointer; text-align: left;
+    transition: color .2s ease, background .2s ease, border-color .2s ease;
+  }
+  .pr-list button:hover, .pr-list button:focus-visible { color: #fff; background: rgba(201, 184, 255, .2); border-color: var(--accent); }
+  .pr-all button { margin-top: 6px; color: var(--accent); }
+
+  /* téléphone : fenêtre plus large, mots plus serrés, liste masquée (le titre suffit) */
+  @media (max-width: 700px) {
+    .pr { height: 230vh; height: 230svh; }
+    .pr-w { font-size: clamp(2.2rem, 10vw, 4rem); }
+    .pr-w1 { top: 16%; }
+    .pr-w2 { top: 33%; }
+    .pr-w3 { top: 50%; }
+    .pr-m1 { top: 26%; }
+    .pr-m2 { top: 66%; }
+    .pr-m3 { display: none; }
+    .pr-window { clip-path: inset(12% calc(50% - 2px) 10% calc(50% - 2px)); }
+    .pr-intro { left: 6vw; right: 6vw; top: 18%; max-width: none; }
+    .pr-list { display: none; }
+    .pr-title { bottom: 16%; font-size: clamp(2.4rem, 12vw, 3.6rem); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pr { height: 100vh; height: 100svh; }
+    .pr-stage { position: relative; }
+    .pr-window { clip-path: none !important; }
+    .pr-over { opacity: 1; transform: none; pointer-events: auto; }
+    .pr-gl { transform: none; }
+  }
+</style>
+
+<style is:global>
+  /* le contenu de la page passe au-dessus du fond fixe */
+  .pr ~ main { position: relative; z-index: 1; }
+  /* Cartes de la grille : fermées en bande étroite tant qu'elles ne sont pas visibles (seulement si le script tourne) */
+  html.pr-armed .grid > .project:not(.pr-done) {
+    clip-path: inset(46% 10% 46% 10% round 18px);
+    transform: translateY(48px);
+    opacity: 0;
+    transition: clip-path .75s cubic-bezier(.65, 0, .35, 1) var(--pr-d, 0ms), transform .75s cubic-bezier(.22, 1, .36, 1) var(--pr-d, 0ms), opacity .35s ease var(--pr-d, 0ms);
+  }
+  html.pr-armed .grid > .project.pr-in:not(.pr-done) { clip-path: inset(0 0 0 0 round 18px); transform: none; opacity: 1; }
+  /* le visuel de démo s'ouvre en même temps, avec un léger dézoom */
+  html.pr-armed .grid > .project:not(.pr-in) .demo img { transform: scale(1.25); }
+  html.pr-armed .grid > .project.pr-in:not(.pr-done) .demo img { transition: transform .9s cubic-bezier(.22, 1, .36, 1) calc(var(--pr-d, 0ms) + 80ms); }
+  @media (prefers-reduced-motion: reduce) {
+    html.pr-armed .grid > .project:not(.pr-done) { clip-path: none; transform: none; opacity: 1; transition: none; }
+  }
+</style>
