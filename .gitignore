@@ -5,3 +5,6 @@ dist/
 
 Claude outputs/
 photos-src/
+
+# Notes de travail locales
+*.local.md
