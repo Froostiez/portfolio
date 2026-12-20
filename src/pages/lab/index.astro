@@ -1,6 +1,7 @@
 ---
 import { existsSync } from 'node:fs';
 import Base from '../../layouts/Base.astro';
+import LabCylinder from '../../components/LabCylinder.astro';
 import { experiments, categories, type Experiment, type CategoryId } from '../../content/experiments';
 import { url } from '../../utils';
 const tagEn: Record<string, string> = { 'génératif': 'generative', physique: 'physics', 'ia-images': 'ai-images', ia: 'ai', algorithmes: 'algorithms', typographie: 'typography' };
@@ -59,6 +60,7 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
       </div>
     </div>
     <p class="status" aria-live="polite"></p>
+    <LabCylinder />
 
     <div class="grid lab-grid">
       {items.map((it) => {

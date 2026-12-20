@@ -1,0 +1,444 @@
+---
+// Vue « cylindre » du lab (effet cylinder carousel) : on est placé à l'intérieur d'un grand cylindre incliné
+// et les expériences défilent sur sa paroi. Chaque carte est découpée en bandes verticales pour être
+// vraiment courbée (CSS 3D, pas de WebGL). La grille reste la vue par défaut ; le cylindre reprend
+// les filtres et l'ordre de la grille. Glisser, faire défiler la page, molette horizontale ou flèches
+// pour tourner ; clic sur une carte pour l'ouvrir. Le choix de vue est mémorisé dans le navigateur.
+---
+<div class="view-row">
+  <span class="ctrl-label" id="lbl-view"><span data-l="fr">Vue</span><span data-l="en">View</span></span>
+  <div class="seg" role="group" aria-labelledby="lbl-view">
+    <button type="button" data-view="grid" aria-pressed="true"><span data-l="fr">Grille</span><span data-l="en">Grid</span></button>
+    <button type="button" data-view="cyl" aria-pressed="false"><span data-l="fr">Cylindre</span><span data-l="en">Cylinder</span></button>
+  </div>
+</div>
+
+<section class="cyl" data-cyl hidden aria-roledescription="carousel" aria-label="Lab">
+  <div class="cyl-stage">
+    <div class="cyl-glow" aria-hidden="true"></div>
+    <div class="cyl-scene">
+      <div class="cyl-ring"></div>
+    </div>
+  </div>
+  <div class="cyl-hud">
+    <button type="button" class="cyl-arrow" data-dir="-1" aria-label="Précédent / Previous">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+    </button>
+    <div class="cyl-info">
+      <span class="cyl-count" aria-hidden="true"></span>
+      <span class="cyl-title" aria-live="polite"></span>
+      <span class="cyl-bar" aria-hidden="true"><i></i></span>
+    </div>
+    <button type="button" class="cyl-arrow" data-dir="1" aria-label="Suivant / Next">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+    </button>
+  </div>
+  <p class="cyl-hint" aria-hidden="true"><span data-l="fr">Glisser · défiler · ← →</span><span data-l="en">Drag · scroll · ← →</span></p>
+</section>
+
+<script>
+  // ───────── CONFIG ─────────
+  const SLICES = 7;            // bandes verticales par carte (plus = plus rond, plus lourd)
+  const SLICES_MOBILE = 5;
+  const RADIUS_K = 1.7;        // rayon du cylindre ≈ RADIUS_K × largeur d'une carte
+  const CAMERA_K = 1.15;       // position de la caméra (perspective) en multiples du rayon ; < 2 = dedans
+  const GAP = 0.09;            // espace entre deux cartes (fraction de leur largeur)
+  const TILT_X = 9;            // inclinaison du cylindre vers l'avant (degrés)
+  const TILT_Z = -2.5;         // inclinaison latérale (degrés)
+  const AUTO_SPIN = 2.4;       // dérive lente, degrés par seconde
+  const IDLE_MS = 4500;        // reprise de la dérive après une interaction
+  const DRAG = 0.11;           // degrés par pixel glissé
+  const SCROLL = 0.045;        // degrés par pixel de défilement de la page
+  const FRICTION = 0.93;       // inertie après un lancer (par image à 60 i/s)
+  const SNAP = 0.1;            // vitesse d'alignement sur la carte la plus proche
+  const INTRO_MS = 1500;       // ouverture de la vue
+  const KEY = 'lab-view';
+
+  const main = document.querySelector<HTMLElement>('main.lab')!;
+  const grid = document.querySelector<HTMLElement>('.lab-grid')!;
+  const cyl = document.querySelector<HTMLElement>('[data-cyl]')!;
+  const scene = cyl.querySelector<HTMLElement>('.cyl-scene')!;
+  const ring = cyl.querySelector<HTMLElement>('.cyl-ring')!;
+  const glow = cyl.querySelector<HTMLElement>('.cyl-glow')!;
+  const countEl = cyl.querySelector<HTMLElement>('.cyl-count')!;
+  const titleEl = cyl.querySelector<HTMLElement>('.cyl-title')!;
+  const barEl = cyl.querySelector<HTMLElement>('.cyl-bar i')!;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lang = () => (document.documentElement.dataset.lang === 'en' ? 'en' : 'fr');
+
+  type Src = { href: string; img?: string; fr: string; en: string; dfr: string; den: string; cfr: string; cen: string; color: string; stars: number };
+  type Card = { el: HTMLAnchorElement; src: Src; idx: number; clone: boolean; slices: HTMLElement[]; cap: HTMLElement; phi: number };
+  let srcs: Src[] = [];
+  let cards: Card[] = [];
+  let step = 30, R = 1000, W = 300, H = 188, ds = 1;
+  let angle = 0, vel = 0, target: number | null = null;
+  let on = false, raf = 0, last = 0, lastInput = -1e9, hovering = false, introT0 = 0, inView = true, front = -1;
+
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const firstSentence = (s: string) => {
+    const m = s.match(/^.{25,}?[.!?](?=\s|$)/);
+    const t = (m ? m[0] : s).trim();
+    return t.length > 96 ? t.slice(0, 94).replace(/\s+\S*$/, '') + '…' : t;
+  };
+
+  // Lit les cartes visibles de la grille (mêmes filtres, même ordre)
+  function read() {
+    srcs = [];
+    for (const item of grid.querySelectorAll<HTMLElement>(':scope > [data-item]')) {
+      if (item.hidden) continue;
+      const links = item.matches('a') ? [item as HTMLAnchorElement] : [...item.querySelectorAll<HTMLAnchorElement>('a.slide')].filter((a) => !a.hidden);
+      const color = item.style.getPropertyValue('--c').trim() || '#c9b8ff';
+      for (const a of links) {
+        const img = a.querySelector<HTMLImageElement>('.thumb img');
+        const t = (sel: string) => a.querySelector(sel)?.textContent?.trim() ?? '';
+        const fr = t('h3 [data-l="fr"]');
+        srcs.push({
+          href: a.href, img: img ? img.currentSrc || img.src : undefined,
+          fr, en: t('h3 [data-l="en"]') || fr,
+          dfr: firstSentence(t(':scope > p[data-l="fr"]')), den: firstSentence(t(':scope > p[data-l="en"]')),
+          cfr: t('.badge [data-l="fr"]'), cen: t('.badge [data-l="en"]'),
+          color, stars: Number(a.dataset.stars ?? item.dataset.stars ?? 1),
+        });
+      }
+    }
+  }
+
+  // Construit le cylindre : les cartes sont répétées si elles ne suffisent pas à en faire le tour
+  function build() {
+    read();
+    ring.textContent = '';
+    cards = [];
+    const mobile = innerWidth < 640;
+    W = mobile ? Math.min(innerWidth * 0.66, 300) : Math.max(280, Math.min(innerWidth * 0.25, 400));
+    H = W * 0.625;
+    const sl = mobile ? SLICES_MOBILE : SLICES;
+    const n = srcs.length;
+    if (!n) { paintInfo(); return; }
+    const natural = 2 * Math.asin(Math.min(1, (W * (1 + GAP)) / (2 * W * RADIUS_K))) * 180 / Math.PI;
+    const copies = Math.max(1, Math.ceil(360 / natural / n));
+    const total = n * copies;
+    step = 360 / total;
+    R = (W * (1 + GAP)) / (2 * Math.sin((step * Math.PI) / 360));
+    const span = step / (1 + GAP);              // angle occupé par la carte (sans l'espace)
+    ds = span / sl;
+    const sw = 2 * R * Math.sin((ds * Math.PI) / 360) + 1.2;   // largeur d'une bande (+ recouvrement anti-joint)
+    const chordZ = R * Math.cos((span * Math.PI) / 360);
+    scene.style.perspective = `${R * CAMERA_K}px`;
+    scene.style.setProperty('--w', `${W}px`);
+    scene.style.setProperty('--h', `${H}px`);
+
+    for (let i = 0; i < total; i++) {
+      const s = srcs[i % n];
+      const clone = i >= n;
+      const phi = -i * step;
+      const a = document.createElement('a');
+      a.className = 'cyl-card';
+      a.href = s.href;
+      a.draggable = false;
+      a.tabIndex = -1;
+      a.style.setProperty('--c', s.color);
+      if (clone) a.setAttribute('aria-hidden', 'true');
+      a.setAttribute('aria-label', s.fr);
+      let html = '';
+      for (let k = 0; k < sl; k++) {
+        const p = phi + ((sl - 1) / 2 - k) * ds;
+        const edge = k === 0 ? ' l' : k === sl - 1 ? ' r' : '';
+        const bg = s.img ? `background-image:url(&quot;${esc(s.img)}&quot;);background-size:${sl * 100}% 100%;background-position:${(k / (sl - 1)) * 100}% 50%` : '';
+        html += `<span class="cyl-sl${edge}${s.img ? '' : ' empty'}" style="width:${sw}px;margin-left:${-sw / 2}px;transform:rotateY(${p}deg) translateZ(${-R}px);${bg}"></span>`;
+      }
+      const stars = '★'.repeat(s.stars) + `<i>${'★'.repeat(3 - s.stars)}</i>`;
+      html += `<span class="cyl-cap" style="transform:rotateY(${phi}deg) translateZ(${-chordZ}px)">
+        <span class="cyl-cap-l"><b><span data-l="fr">${esc(s.fr)}</span><span data-l="en">${esc(s.en)}</span></b>
+          <small><span data-l="fr">${esc(s.dfr)}</span><span data-l="en">${esc(s.den)}</span></small></span>
+        <span class="cyl-cap-r"><em><span data-l="fr">${esc(s.cfr)}</span><span data-l="en">${esc(s.cen)}</span></em><span class="st">${stars}</span></span>
+      </span>`;
+      if (!s.img) html += `<span class="cyl-letter" style="transform:rotateY(${phi}deg) translateZ(${-R + 2}px)">${esc(s.fr[0] ?? '')}</span>`;
+      a.innerHTML = html;
+      ring.appendChild(a);
+      cards.push({ el: a, src: s, idx: i % n, clone, slices: [...a.querySelectorAll<HTMLElement>('.cyl-sl')], cap: a.querySelector<HTMLElement>('.cyl-cap')!, phi });
+    }
+    front = -1;
+    render();
+  }
+
+  const nearest = () => Math.round(angle / step);
+  const smooth = (x: number) => x * x * (3 - 2 * x);
+
+  function render(intro = 1) {
+    const e = 1 - Math.pow(1 - intro, 3);
+    const spin = (1 - e) * 150;
+    const tx = TILT_X - (1 - e) * 22;
+    // la caméra est au centre de la face avant (z = 0) ; le centre du cylindre est devant nous à z = R
+    ring.style.transform = `rotateZ(${TILT_Z}deg) rotateX(${tx}deg) translateZ(${R}px) rotateY(${angle + spin}deg)`;
+    scene.style.opacity = String(Math.min(1, e * 1.6));
+    const cam = R * CAMERA_K;
+    for (const c of cards) {
+      const w = ((((c.phi + angle + spin) % 360) + 540) % 360) - 180; // angle vu depuis la caméra, 0 = en face
+      const aw = Math.abs(w);
+      const z = R * (1 - Math.cos((w * Math.PI) / 180));
+      const vis = aw < 100 && z < cam * 0.8;
+      c.el.style.visibility = vis ? '' : 'hidden';
+      if (!vis) continue;
+      c.slices.forEach((sl, k) => {
+        const wk = Math.abs(w + ((c.slices.length - 1) / 2 - k) * ds);
+        sl.style.setProperty('--sh', (0.08 + 0.7 * smooth(Math.min(1, wk / 70))).toFixed(3));
+      });
+      c.cap.style.opacity = String(Math.max(0, 1 - aw / 42));
+    }
+    paintInfo();
+  }
+
+  function paintInfo() {
+    const n = srcs.length;
+    if (!n || !cards.length) { countEl.textContent = '0 / 0'; titleEl.textContent = ''; barEl.style.width = '0'; return; }
+    const i = ((nearest() % cards.length) + cards.length) % cards.length;
+    const c = cards[i];
+    if (i !== front) {
+      cards[front]?.el.classList.remove('front');
+      cards[front] && (cards[front].el.tabIndex = -1);
+      c.el.classList.add('front');
+      if (!c.clone) c.el.tabIndex = 0;
+      front = i;
+      glow.style.setProperty('--gc', c.src.color);
+    }
+    countEl.textContent = `${String(c.idx + 1).padStart(2, '0')} / ${String(n).padStart(2, '0')}`;
+    titleEl.textContent = c.src[lang()];
+    barEl.style.width = `${((c.idx + 1) / n) * 100}%`;
+  }
+
+  // ───────── boucle d'animation ─────────
+  function loop(t: number) {
+    raf = 0;
+    if (!on) return;
+    const dt = Math.min(50, t - (last || t)) / 16.67;
+    last = t;
+    const intro = reduce ? 1 : Math.min(1, (t - introT0) / INTRO_MS);
+    const idle = t - lastInput > IDLE_MS;
+    if (drag) {
+      // le glisser met déjà l'angle à jour
+    } else if (Math.abs(vel) > 0.01) {
+      angle += vel * dt; vel *= Math.pow(FRICTION, dt);
+      if (Math.abs(vel) <= 0.01) { vel = 0; target = nearest() * step; }
+    } else if (target !== null) {
+      angle += (target - angle) * (1 - Math.pow(1 - SNAP, dt));
+      if (Math.abs(target - angle) < 0.02) { angle = target; target = null; }
+    } else if (idle && !hovering && !reduce && inView && intro >= 1) {
+      angle += (AUTO_SPIN / 60) * dt;
+    }
+    render(intro);
+    const busy = drag || vel || target !== null || intro < 1 || (!reduce && inView);
+    if (busy) raf = requestAnimationFrame(loop);
+  }
+  const wake = () => { if (on && !raf) { last = 0; raf = requestAnimationFrame(loop); } };
+  const touch = () => { lastInput = performance.now(); };
+  const go = (dir: number) => { touch(); vel = 0; target = (nearest() + dir) * step; wake(); };
+
+  // ───────── glisser (souris, tactile, stylet) ─────────
+  let drag: { x: number; y: number; a: number; moved: number; lastX: number; lastT: number; id: number; axis: '' | 'x' | 'y' } | null = null;
+  let suppressClick = false;
+  scene.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    touch(); target = null; vel = 0;
+    drag = { x: e.clientX, y: e.clientY, a: angle, moved: 0, lastX: e.clientX, lastT: performance.now(), id: e.pointerId, axis: '' };
+    wake();
+  });
+  addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.axis && Math.hypot(dx, dy) > 6) drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    if (drag.axis === 'y') { drag = null; return; }   // défilement vertical de la page au doigt
+    if (drag.axis !== 'x') return;
+    if (!scene.hasPointerCapture(e.pointerId)) { scene.setPointerCapture(e.pointerId); scene.classList.add('dragging'); }
+    const now = performance.now();
+    const k = (now - drag.lastT) / 16.67 || 1;
+    vel = vel * 0.5 + (-(e.clientX - drag.lastX) * DRAG / k) * 0.5;
+    drag.lastX = e.clientX; drag.lastT = now;
+    drag.moved = Math.max(drag.moved, Math.abs(dx));
+    angle = drag.a - dx * DRAG;
+    touch();
+  });
+  const end = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    suppressClick = drag.moved > 6;
+    if (performance.now() - drag.lastT > 90) vel = 0;  // relâché sans lancer
+    if (!vel) target = nearest() * step;
+    drag = null;
+    scene.classList.remove('dragging');
+    wake();
+  };
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+  ring.addEventListener('click', (e) => { if (suppressClick) { e.preventDefault(); suppressClick = false; } }, true);
+  ring.addEventListener('dragstart', (e) => e.preventDefault());
+  ring.addEventListener('pointerover', () => { hovering = true; });
+  ring.addEventListener('pointerout', (e) => { if (!ring.contains(e.relatedTarget as Node)) hovering = false; });
+
+  // molette / pavé tactile horizontal (le vertical reste au défilement de la page)
+  scene.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault(); touch(); target = null;
+    vel += e.deltaX * 0.012; wake();
+  }, { passive: false });
+
+  // le défilement de la page fait tourner le cylindre (comme sur la référence)
+  let lastY = scrollY;
+  addEventListener('scroll', () => {
+    const dy = scrollY - lastY; lastY = scrollY;
+    if (!on || !inView || drag) return;
+    touch(); target = null;
+    vel += dy * SCROLL * 0.18; vel = Math.max(-6, Math.min(6, vel));
+    wake();
+  }, { passive: true });
+  new IntersectionObserver(([en]) => { inView = en.isIntersecting; if (inView) wake(); }).observe(cyl);
+
+  cyl.querySelectorAll<HTMLButtonElement>('.cyl-arrow').forEach((b) => b.addEventListener('click', () => go(Number(b.dataset.dir))));
+  cyl.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    go(e.key === 'ArrowRight' ? 1 : -1);
+    if ((e.target as HTMLElement).classList.contains('cyl-card')) {
+      const n = cards.length, j = (((target ?? 0) / step) % n + n) % n;
+      const c = cards[j];
+      if (c) { (c.clone ? cards[c.idx] : c).el.tabIndex = 0; (c.clone ? cards[c.idx] : c).el.focus({ preventScroll: true }); }
+    }
+  });
+
+  // ───────── bascule grille / cylindre ─────────
+  function setView(v: string, save = true) {
+    const was = on;
+    on = v === 'cyl';
+    main.classList.toggle('view-cyl', on);
+    cyl.hidden = !on;
+    document.querySelectorAll<HTMLButtonElement>('button[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
+    if (save) try { localStorage.setItem(KEY, v); } catch {}
+    if (on && !was) { angle = 0; vel = 0; target = null; build(); introT0 = performance.now(); lastInput = introT0; wake(); }
+  }
+  document.querySelectorAll<HTMLButtonElement>('button[data-view]').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view!)));
+
+  // les filtres de la grille changent → on reconstruit le cylindre
+  let pending = 0;
+  new MutationObserver(() => {
+    if (!on || pending) return;
+    pending = requestAnimationFrame(() => { pending = 0; angle = 0; vel = 0; target = null; build(); introT0 = performance.now() - INTRO_MS * 0.45; wake(); });
+  }).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => on && paintInfo()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang'] });
+  let rw = innerWidth;
+  addEventListener('resize', () => { if (on && Math.abs(innerWidth - rw) > 40) { rw = innerWidth; const k = nearest(); build(); angle = k * step; render(); } });
+
+  let saved = 'grid';
+  try { saved = localStorage.getItem(KEY) ?? 'grid'; } catch {}
+  setView(saved === 'cyl' ? 'cyl' : 'grid', false);
+</script>
+
+<style>
+  @property --gc { syntax: '<color>'; inherits: true; initial-value: #c9b8ff; }
+
+  .view-row { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+  /* mêmes styles que la barre de tri du lab */
+  .view-row .ctrl-label { font: 500 .68rem/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .view-row .seg { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-2); }
+  .view-row .seg button { font: inherit; font-size: .85rem; line-height: 1.3; color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer; transition: color .2s ease, background-color .2s ease, box-shadow .2s ease; }
+  .view-row .seg button:hover { color: var(--text); }
+  .view-row .seg button[aria-pressed='true'] { background: rgba(201,184,255,.16); color: var(--text); box-shadow: inset 0 0 0 1px rgba(201,184,255,.35); }
+  .view-row .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  :global(main.lab.view-cyl .lab-grid), :global(main.lab.view-cyl .empty-msg) { display: none !important; }
+  :global(body:has(main.lab.view-cyl)) { overflow-x: clip; }
+
+  /* Le cylindre déborde du conteneur de la page : pleine largeur d'écran */
+  .cyl { margin: 4px calc(50% - 50vw) 40px; position: relative; }
+  .cyl[hidden] { display: none; }
+  .cyl-stage { position: relative; }
+  .cyl-glow {
+    position: absolute; inset: -12% 0 -12%; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(40% 34% at 50% 44%, color-mix(in srgb, var(--gc) 20%, transparent), transparent 72%);
+    transition: --gc .8s ease;
+  }
+  .cyl-scene {
+    position: relative; z-index: 1; height: calc(var(--h, 260px) * 1.95 + 40px);
+    overflow: hidden; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+            mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  }
+  .cyl-scene.dragging { cursor: grabbing; }
+  .cyl-ring { position: absolute; left: 50%; top: 44%; width: 0; height: 0; transform-style: preserve-3d; will-change: transform; }
+
+  .cyl-ring :global(.cyl-card) {
+    position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d;
+    color: var(--text); text-decoration: none; outline: none;
+    transition: transform .45s cubic-bezier(.2,.8,.2,1);
+  }
+  /* une bande de carte : image découpée, ombrée selon l'angle (--sh) */
+  .cyl-ring :global(.cyl-sl) {
+    position: absolute; top: calc(var(--h) / -2); left: 0; height: var(--h);
+    background-color: #0b0a10; background-repeat: no-repeat;
+    border-top: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--c) 40%, transparent);
+    backface-visibility: hidden;
+    transition: border-color .3s ease;
+  }
+  .cyl-ring :global(.cyl-sl::after) {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255,255,255,.07), transparent 30%, transparent 70%, rgba(0,0,0,.35)), rgba(6,5,10,var(--sh, .3));
+    transition: background-color .3s ease;
+  }
+  .cyl-ring :global(.cyl-sl.l) { border-left: 1px solid color-mix(in srgb, var(--c) 40%, transparent); border-radius: 14px 0 0 14px; }
+  .cyl-ring :global(.cyl-sl.r) { border-right: 1px solid color-mix(in srgb, var(--c) 40%, transparent); border-radius: 0 14px 14px 0; }
+  .cyl-ring :global(.cyl-sl.empty) {
+    background-image: radial-gradient(120% 90% at 30% 30%, color-mix(in srgb, var(--c) 40%, transparent), transparent 70%), linear-gradient(135deg, #17141f, #0b0a10);
+  }
+  .cyl-ring :global(.cyl-letter) {
+    position: absolute; left: -60px; top: -60px; width: 120px; height: 120px; display: grid; place-items: center;
+    font-size: calc(var(--h) * .4); font-weight: 800; color: rgba(255,255,255,.85); pointer-events: none; backface-visibility: hidden;
+  }
+  /* légende sous la carte, comme sur la référence : titre + phrase à gauche, catégorie + note à droite */
+  .cyl-ring :global(.cyl-cap) {
+    position: absolute; left: calc(var(--w) / -2); top: calc(var(--h) / 2 + 14px); width: var(--w);
+    display: flex; justify-content: space-between; gap: 14px; backface-visibility: hidden; pointer-events: none;
+  }
+  .cyl-ring :global(.cyl-cap-l) { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .cyl-ring :global(.cyl-cap-l b) { font-size: .98rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.2; }
+  .cyl-ring :global(.cyl-cap-l small) { font-size: .78rem; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cyl-ring :global(.cyl-cap-r) { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; text-align: right; }
+  .cyl-ring :global(.cyl-cap-r em) { font: 500 .62rem/1.2 ui-monospace, Menlo, Consolas, monospace; font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--c); }
+  .cyl-ring :global(.cyl-cap .st) { color: #ffd29a; font-size: .8rem; letter-spacing: 2px; line-height: 1; }
+  .cyl-ring :global(.cyl-cap .st i) { font-style: normal; color: rgba(255,255,255,.16); }
+
+  /* carte de face et survol : légère avancée, cadre et halo à la couleur de la catégorie */
+  .cyl-ring :global(.cyl-card.front .cyl-sl), .cyl-ring :global(.cyl-card:hover .cyl-sl), .cyl-ring :global(.cyl-card:focus-visible .cyl-sl) { border-color: var(--c); }
+  .cyl-ring :global(.cyl-card:hover .cyl-sl::after), .cyl-ring :global(.cyl-card:focus-visible .cyl-sl::after) { background-color: rgba(6,5,10,0); }
+  .cyl-ring :global(.cyl-card:hover), .cyl-ring :global(.cyl-card:focus-visible) { transform: translateY(-10px); }
+  .cyl-ring :global(.cyl-card.front .cyl-sl.l) { box-shadow: -10px 30px 60px -30px color-mix(in srgb, var(--c) 80%, transparent); }
+  .cyl-ring :global(.cyl-card.front .cyl-sl.r) { box-shadow: 10px 30px 60px -30px color-mix(in srgb, var(--c) 80%, transparent); }
+  .cyl-ring :global(.cyl-card.front .cyl-sl) { box-shadow: 0 34px 60px -34px color-mix(in srgb, var(--c) 80%, transparent); }
+
+  /* barre du bas : flèches, numéro, titre, progression */
+  .cyl-hud { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 2px; padding: 0 24px; }
+  .cyl-info { display: grid; justify-items: center; gap: 6px; min-width: min(20ch, 52vw); }
+  .cyl-count { font: 500 .68rem/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; letter-spacing: .18em; color: var(--muted); }
+  .cyl-title { font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; text-align: center; line-height: 1.25; }
+  .cyl-bar { width: 120px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
+  .cyl-bar i { display: block; height: 100%; width: 0; background: var(--gc); box-shadow: 0 0 10px var(--gc); transition: width .45s cubic-bezier(.2,.8,.2,1); }
+  .cyl-arrow {
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg-2) 80%, transparent);
+    color: var(--text); cursor: pointer; display: grid; place-items: center; padding: 0;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+  }
+  .cyl-arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .cyl-arrow:hover { border-color: var(--gc); box-shadow: 0 0 18px -6px var(--gc); }
+  .cyl-arrow:active { transform: scale(.94); }
+  .cyl-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .cyl-hint { text-align: center; margin: 14px 0 0; font: .64rem ui-monospace, Menlo, Consolas, monospace; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); opacity: .55; }
+
+  @media (max-width: 640px) {
+    .cyl-scene { height: calc(var(--h, 190px) * 2.1 + 40px); }
+    .cyl-ring { top: 42%; }
+    .cyl-ring :global(.cyl-cap-l b) { font-size: .9rem; }
+    .cyl-ring :global(.cyl-cap-l small) { font-size: .72rem; }
+    .cyl-hud { gap: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cyl-ring :global(.cyl-card), .cyl-bar i, .cyl-glow { transition: none; }
+  }
+</style>
