@@ -140,7 +140,7 @@ const P = '/images/photo/';
   .viewer { padding: 0; border: 0; background: transparent; max-width: none; max-height: none; width: 100vw; height: 100vh; height: 100dvh; overflow: hidden; touch-action: pan-y pinch-zoom; }
   .viewer[open] { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; }
   .viewer::backdrop { background: rgba(5,5,8,.97); }
-  .viewer figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
+  .viewer figure { grid-column: 2; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
   .viewer img { max-width: 100%; max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); object-fit: contain; border-radius: 6px; }
   .viewer figcaption { color: var(--muted); font-size: .85rem; min-height: 1.2em; }
   .nav-btn { width: 44px; height: 44px; justify-self: center; border-radius: 50%; border: 1px solid var(--line); background: rgba(24,23,34,.8); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
