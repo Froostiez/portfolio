@@ -1,0 +1,477 @@
+---
+// « 404 » en poussière : environ 150 000 particules forment les chiffres en volume.
+// Le curseur (ou le doigt) les balaie comme de la poussière, puis elles reviennent à leur place.
+// Inspiré de l'effet « particle disintegration » (site Igloo) de la vidéo « 10 website effects ».
+// WebGL2 + simulation sur GPU (positions et vitesses dans des textures flottantes).
+// Sans WebGL2 : un grand « 404 » en texte. prefers-reduced-motion : une seule image fixe, sans interaction.
+interface Props { text?: string }
+const { text = '404' } = Astro.props;
+---
+<div class="dust" data-dust={text} role="img" aria-label={text}>
+  <canvas class="dust-canvas" aria-hidden="true"></canvas>
+  <span class="dust-fallback" aria-hidden="true">{text}</span>
+</div>
+<p class="dust-hint meta" aria-hidden="true">
+  <span class="dust-hint-mouse"><span data-l="fr">Passez la souris dans la poussière</span><span data-l="en">Run your cursor through the dust</span></span>
+  <span class="dust-hint-touch"><span data-l="fr">Glissez le doigt dans la poussière</span><span data-l="en">Swipe through the dust</span></span>
+</p>
+
+<style>
+  .dust { position: relative; width: 100%; height: clamp(220px, 44vh, 480px); margin: 0 0 8px; }
+  .dust-canvas {
+    /* Plus large que la colonne : la poussière balayée peut sortir des chiffres sans être coupée net */
+    position: absolute; top: -28px; height: calc(100% + 56px); left: 50%; width: 100vw; transform: translateX(-50%);
+    display: block; touch-action: none; opacity: 0; transition: opacity .6s ease;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  }
+  :global(body) { overflow-x: clip; }
+  .dust.is-live .dust-canvas { opacity: 1; }
+  .dust-fallback {
+    position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+    font-weight: 900; font-size: clamp(7rem, 26vw, 17rem); letter-spacing: -0.05em; line-height: 1;
+    color: transparent; background: linear-gradient(180deg, #f3eff8, #8f88a6); -webkit-background-clip: text; background-clip: text;
+    transition: opacity .6s ease;
+  }
+  .dust.is-live .dust-fallback { opacity: 0; }
+  .dust-hint { margin: 0 0 22px; min-height: 1.3em; opacity: 0; transition: opacity .8s ease .8s; }
+  .dust.is-live.is-interactive + .dust-hint { opacity: .8; }
+  .dust-hint-touch { display: none; }
+  @media (hover: none) and (pointer: coarse) {
+    .dust-hint-mouse { display: none; }
+    .dust-hint-touch { display: inline; }
+  }
+  @media (max-width: 640px) { .dust { height: clamp(170px, 28vh, 260px); } }
+</style>
+
+<script>
+  const SIM_VS = `#version 300 es
+  in vec2 aPos;
+  void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  // Simulation : ressort vers la place d'origine, balayage par le curseur, dérive en tourbillon.
+  const SIM_FS = `#version 300 es
+  precision highp float;
+  uniform sampler2D uPos;   // xyz position, w chaleur (1 = vient d'être balayée)
+  uniform sampler2D uVel;   // xyz vitesse, w libre
+  uniform sampler2D uHome;  // xyz place d'origine, w graine aléatoire
+  uniform mat4 uViewProj;
+  uniform vec2 uRes;        // taille du canvas en pixels
+  uniform vec2 uMouseA;     // segment parcouru par le curseur pendant l'image (pixels, origine en bas à gauche)
+  uniform vec2 uMouseB;
+  uniform vec3 uMouseVel;   // vitesse du curseur, en unités du monde par seconde
+  uniform float uRadius;    // rayon d'action en pixels
+  uniform float uActive;    // 0 si le curseur est hors du canvas
+  uniform float uDt;
+  uniform float uTime;
+  layout(location = 0) out vec4 oPos;
+  layout(location = 1) out vec4 oVel;
+
+  float segDist(vec2 p, vec2 a, vec2 b) {
+    vec2 ab = b - a;
+    float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-4), 0.0, 1.0);
+    return length(p - a - ab * t);
+  }
+  vec3 flow(vec3 p, float t) {
+    return vec3(
+      sin(p.y * 2.3 + t * 0.9) + sin(p.z * 3.1 - t * 0.6),
+      sin(p.z * 2.7 + t * 0.7) + sin(p.x * 1.9 + t * 1.1),
+      sin(p.x * 2.1 - t * 0.8) + sin(p.y * 3.3 + t * 0.5)
+    ) * 0.5;
+  }
+  void main() {
+    ivec2 ij = ivec2(gl_FragCoord.xy);
+    vec4 P = texelFetch(uPos, ij, 0);
+    vec4 V = texelFetch(uVel, ij, 0);
+    vec4 H = texelFetch(uHome, ij, 0);
+    vec3 pos = P.xyz, vel = V.xyz, home = H.xyz;
+    float heat = P.w, seed = H.w;
+
+    // Balayage : les grains sous le curseur prennent sa vitesse (ils sont « emportés »)
+    vec4 clip = uViewProj * vec4(pos, 1.0);
+    vec2 scr = (clip.xy / clip.w * 0.5 + 0.5) * uRes;
+    float d = segDist(scr, uMouseA, uMouseB);
+    float f = uActive * (1.0 - smoothstep(uRadius * 0.25, uRadius, d));
+    if (f > 0.0) {
+      float speed = length(uMouseVel);
+      vec3 jitter = (vec3(fract(seed * 91.7), fract(seed * 47.3), fract(seed * 13.1)) - 0.5);
+      vec3 target = uMouseVel * (0.9 + 0.6 * fract(seed * 7.7)) + jitter * (0.35 + speed * 0.35);
+      vel = mix(vel, target, f * 0.5);
+      heat = max(heat, f * clamp(speed * 0.8 + 0.25, 0.0, 1.0));
+    }
+
+    // Retour : ressort plus mou tant que le grain est « chaud », pour qu'il flotte avant de se reposer
+    float k = mix(9.0, 1.6, heat);
+    vec3 acc = (home - pos) * k;
+    acc += flow(pos * 1.3 + seed, uTime) * (0.25 + 2.2 * heat);
+    vel += acc * uDt;
+    vel *= exp(-mix(4.2, 1.6, heat) * uDt);
+    pos += vel * uDt;
+    heat = max(heat - uDt * 0.45, 0.0);
+
+    oPos = vec4(pos, heat);
+    oVel = vec4(vel, 0.0);
+  }`;
+
+  const DRAW_VS = `#version 300 es
+  precision highp float;
+  uniform sampler2D uPos;
+  uniform sampler2D uHome;
+  uniform sampler2D uNormal;
+  uniform mat4 uViewProj;
+  uniform vec3 uCam;
+  uniform float uSize;      // taille d'un grain en unités du monde, convertie en pixels
+  uniform float uPxPerUnit; // pixels par unité du monde à distance 1
+  uniform int uTexW;
+  out vec3 vNormal;
+  out float vHeat;
+  out float vDepth;
+  out float vSeed;
+  void main() {
+    ivec2 ij = ivec2(gl_VertexID % uTexW, gl_VertexID / uTexW);
+    vec4 P = texelFetch(uPos, ij, 0);
+    vec4 H = texelFetch(uHome, ij, 0);
+    vNormal = texelFetch(uNormal, ij, 0).xyz;
+    vHeat = P.w;
+    vSeed = H.w;
+    vDepth = H.z;
+    gl_Position = uViewProj * vec4(P.xyz, 1.0);
+    float dist = max(length(P.xyz - uCam), 0.1);
+    float s = uSize * (0.75 + 0.5 * fract(H.w * 31.0)) * (1.0 - 0.35 * P.w);
+    gl_PointSize = max(s * uPxPerUnit / dist, 1.0);
+  }`;
+
+  const DRAW_FS = `#version 300 es
+  precision highp float;
+  in vec3 vNormal;
+  in float vHeat;
+  in float vDepth;
+  in float vSeed;
+  uniform vec3 uLight;
+  out vec4 outColor;
+  void main() {
+    vec2 c = gl_PointCoord * 2.0 - 1.0;
+    float r2 = dot(c, c);
+    if (r2 > 1.0) discard;
+    // Petite sphère éclairée : chaque grain a son relief
+    vec3 sn = normalize(vNormal * 2.4 + vec3(c.x, -c.y, sqrt(1.0 - r2)));
+    float lam = max(dot(sn, uLight), 0.0);
+    float rim = pow(1.0 - max(sn.z, 0.0), 2.0);
+    vec3 stone = vec3(0.47, 0.45, 0.56);
+    vec3 lit = vec3(0.86, 0.84, 0.93);
+    float ao = 0.6 + 0.4 * smoothstep(-0.35, 0.3, vDepth);
+    vec3 col = mix(stone * 0.22, lit, pow(lam, 1.3)) * ao + rim * vec3(0.12, 0.11, 0.2);
+    col *= 0.9 + 0.2 * fract(vSeed * 57.0);
+    // Grains balayés : poussière lumineuse, légèrement teintée lavande
+    vec3 glow = mix(vec3(0.82, 0.76, 1.0), vec3(1.0), 0.6 + 0.4 * fract(vSeed * 13.0));
+    col = mix(col, glow * (0.9 + 0.5 * lam), smoothstep(0.02, 0.5, vHeat));
+    outColor = vec4(col, 1.0);
+  }`;
+
+  type Mat4 = Float32Array;
+  function perspective(fovy: number, aspect: number, near: number, far: number): Mat4 {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
+  }
+  function lookAt(eye: number[], target: number[]): Mat4 {
+    let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+    let l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l;
+    let xx = zz, xy = 0, xz = -zx; // up = (0,1,0) x z
+    l = Math.hypot(xx, xy, xz) || 1; xx /= l; xy /= l; xz /= l;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]), -(yx * eye[0] + yy * eye[1] + yz * eye[2]), -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1,
+    ]);
+  }
+  function mul(a: Mat4, b: Mat4): Mat4 {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+      o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+    }
+    return o;
+  }
+
+  // Échantillonne le texte en volume : un « coussin » arrondi, plus épais au cœur des chiffres.
+  function buildGlyphs(text: string, count: number) {
+    const W = 900, Hh = 380;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
+    const g = cv.getContext('2d', { willReadFrequently: true })!;
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let size = 330;
+    const font = (s: number) => `900 ${s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    g.font = font(size);
+    const m = g.measureText(text).width;
+    if (m > W * 0.92) { size *= (W * 0.92) / m; g.font = font(size); }
+    g.fillText(text, W / 2, Hh / 2 + size * 0.04);
+    const px = g.getImageData(0, 0, W, Hh).data;
+
+    // Distance au bord (chanfrein 3-4, deux passes)
+    const N = W * Hh, dist = new Float32Array(N);
+    let minX = W, maxX = 0, minY = Hh, maxY = 0;
+    for (let i = 0; i < N; i++) {
+      const inside = px[i * 4 + 3] > 127;
+      dist[i] = inside ? 1e6 : 0;
+      if (inside) { const x = i % W, y = (i / W) | 0; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+    }
+    for (let y = 1; y < Hh - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x; if (!dist[i]) continue;
+      dist[i] = Math.min(dist[i], dist[i - 1] + 3, dist[i - W] + 3, dist[i - W - 1] + 4, dist[i - W + 1] + 4);
+    }
+    for (let y = Hh - 2; y > 0; y--) for (let x = W - 2; x > 0; x--) {
+      const i = y * W + x; if (!dist[i]) continue;
+      dist[i] = Math.min(dist[i], dist[i + 1] + 3, dist[i + W] + 3, dist[i + W + 1] + 4, dist[i + W - 1] + 4);
+    }
+    let dMax = 0; for (let i = 0; i < N; i++) { dist[i] /= 3; if (dist[i] > dMax) dMax = dist[i]; }
+    // Volume : chiffres extrudés (flancs droits) avec un chanfrein arrondi sur les arêtes avant et arrière
+    const scale = 3.4 / Math.max(maxX - minX, 1);   // largeur du mot : 3,4 unités
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+    const E = 0.26;                                 // demi-épaisseur des flancs droits
+    const bevelPx = Math.min(Math.max(dMax * 0.55, 2), 0.07 / scale);
+    const B = bevelPx * scale;                      // rayon du chanfrein
+    const prof = (i: number) => { const t = Math.min(dist[i] / bevelPx, 1); return Math.sqrt(1 - (1 - t) * (1 - t)); };
+
+    const inside: number[] = [], edge: number[] = [];
+    for (let i = 0; i < N; i++) { if (dist[i] > 0) { inside.push(i); if (dist[i] <= 1.01) edge.push(i); } }
+    const faceArea = 2 * inside.length * scale * scale, wallArea = edge.length * scale * 2 * E;
+    const pWall = (wallArea / (wallArea + faceArea)) * 0.92, pCore = 0.06;
+
+    const home = new Float32Array(count * 4), normal = new Float32Array(count * 4);
+    const at = (x: number, y: number) => dist[Math.min(Math.max(y, 0), Hh - 1) * W + Math.min(Math.max(x, 0), W - 1)];
+    for (let n = 0; n < count; n++) {
+      const r = Math.random();
+      const wall = r < pWall, core = !wall && r < pWall + pCore;
+      const i = wall ? edge[(Math.random() * edge.length) | 0] : inside[(Math.random() * inside.length) | 0];
+      const x = i % W, y = (i / W) | 0;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      let z: number, nx: number, ny: number, nz: number;
+      if (wall) {
+        // Flanc : normale horizontale, vers l'extérieur du chiffre
+        z = (Math.random() * 2 - 1) * E;
+        const gx = at(x + 2, y) - at(x - 2, y), gy = at(x, y + 2) - at(x, y - 2);
+        nx = -gx; ny = gy; nz = 0;
+        if (!nx && !ny) { nx = 1; }
+      } else if (core) {
+        z = (Math.random() * 2 - 1) * (E + B); nx = 0; ny = 0; nz = side;
+      } else {
+        // Face avant ou arrière, arrondie près des bords
+        z = side * (E + B * prof(i));
+        const xl = Math.max(x - 2, 0), xr = Math.min(x + 2, W - 1), yu = Math.max(y - 2, 0), yd = Math.min(y + 2, Hh - 1);
+        const fx = (prof(y * W + xr) - prof(y * W + xl)) * B / (4 * scale);
+        const fyPix = (prof(yd * W + x) - prof(yu * W + x)) * B / (4 * scale);
+        nx = -fx; ny = fyPix; nz = side;
+      }
+      home[n * 4] = (x + Math.random() - 0.5 - cx) * scale;
+      home[n * 4 + 1] = -(y + Math.random() - 0.5 - cy) * scale;
+      home[n * 4 + 2] = z;
+      home[n * 4 + 3] = Math.random();
+      const l = Math.hypot(nx, ny, nz) || 1;
+      normal[n * 4] = nx / l; normal[n * 4 + 1] = ny / l; normal[n * 4 + 2] = nz / l;
+    }
+    const depth = E + B;
+    return { home, normal, aspect: (maxX - minX) / Math.max(maxY - minY, 1), height: (maxY - minY) * scale, depth };
+  }
+
+  function compile(gl: WebGL2RenderingContext, vs: string, fs: string) {
+    const p = gl.createProgram()!;
+    for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader');
+      gl.attachShader(p, s);
+    }
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link');
+    return p;
+  }
+
+  function init(root: HTMLElement) {
+    const canvas = root.querySelector<HTMLCanvasElement>('.dust-canvas')!;
+    const text = root.dataset.dust || '404';
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
+    if (!gl || !gl.getExtension('EXT_color_buffer_float')) return; // le texte de secours reste affiché
+
+    const small = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
+    const TEX = small ? 256 : 384;  // 65 536 grains sur téléphone, 147 456 sur ordinateur
+    const COUNT = TEX * TEX;
+    const glyphs = buildGlyphs(text, COUNT);
+
+    let simProg: WebGLProgram, drawProg: WebGLProgram;
+    try { simProg = compile(gl, SIM_VS, SIM_FS); drawProg = compile(gl, DRAW_VS, DRAW_FS); } catch (e) { console.warn('[dust]', e); return; }
+
+    const makeTex = (data: Float32Array | null) => {
+      const t = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, TEX, TEX, 0, gl.RGBA, gl.FLOAT, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    };
+
+    // Départ : nuage de poussière qui se rassemble (ou directement en place si mouvement réduit)
+    const start = new Float32Array(COUNT * 4), vel0 = new Float32Array(COUNT * 4);
+    for (let n = 0; n < COUNT; n++) {
+      const h = glyphs.home;
+      if (reduced) { start.set([h[n * 4], h[n * 4 + 1], h[n * 4 + 2], 0], n * 4); continue; }
+      // Les grains arrivent portés par un souffle venu de la droite, les plus lointains en dernier
+      const lag = Math.random();
+      start[n * 4] = h[n * 4] + 0.6 + lag * 2.6;
+      start[n * 4 + 1] = h[n * 4 + 1] + (Math.random() - 0.5) * 0.9 * lag + 0.25 * Math.sin(h[n * 4] * 2.0);
+      start[n * 4 + 2] = h[n * 4 + 2] + (Math.random() - 0.5) * 1.6 * lag;
+      start[n * 4 + 3] = 0.2 + 0.4 * lag;
+      vel0[n * 4] = -1.5 - lag * 2.5;
+    }
+    const homeTex = makeTex(glyphs.home), normalTex = makeTex(glyphs.normal);
+    const pos = [makeTex(start), makeTex(null)], vel = [makeTex(vel0), makeTex(null)];
+    const fbo = [0, 1].map((i) => {
+      const f = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pos[i], 0);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, vel[i], 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      return f;
+    });
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    let cur = 0;
+
+    const quad = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const simVao = gl.createVertexArray()!;
+    gl.bindVertexArray(simVao);
+    const loc = gl.getAttribLocation(simProg, 'aPos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    const drawVao = gl.createVertexArray()!;
+    gl.bindVertexArray(null);
+
+    const U = (p: WebGLProgram, names: string[]) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
+    const su = U(simProg, ['uPos', 'uVel', 'uHome', 'uViewProj', 'uRes', 'uMouseA', 'uMouseB', 'uMouseVel', 'uRadius', 'uActive', 'uDt', 'uTime']);
+    const du = U(drawProg, ['uPos', 'uHome', 'uNormal', 'uViewProj', 'uCam', 'uSize', 'uPxPerUnit', 'uTexW', 'uLight']);
+
+    // Caméra : le mot remplit environ 86 % de la largeur (ou de la hauteur si le cadre est étroit)
+    const FOV = 0.6;
+    let W = 1, H = 1, dpr = 1, camDist = 6;
+    const resize = () => {
+      const r = canvas.getBoundingClientRect(), box = root.getBoundingClientRect();
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      W = Math.max(1, Math.round(r.width * dpr)); H = Math.max(1, Math.round(r.height * dpr));
+      canvas.width = W; canvas.height = H;
+      // Le mot occupe 86 % de la largeur de la colonne et 80 % de sa hauteur, pas du canvas élargi
+      const aspect = W / H, t = Math.tan(FOV / 2);
+      const fitW = (3.4 * r.width / (box.width * 0.74)) / 2 / (t * aspect);
+      const fitH = (glyphs.height * r.height / (box.height * 0.66)) / 2 / t;
+      camDist = Math.max(fitW, fitH) + glyphs.depth * 2;
+    };
+    resize();
+
+    // Curseur
+    const mouse = { x: 0, y: 0, px: 0, py: 0, inside: false, moved: false, nx: 0, ny: 0 };
+    let mouseVel = [0, 0, 0];
+    const toLocal = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      return [(e.clientX - r.left) * dpr, (r.bottom - e.clientY) * dpr, (e.clientX - r.left) / r.width * 2 - 1, (e.clientY - r.top) / r.height * 2 - 1];
+    };
+    if (!reduced) {
+      canvas.addEventListener('pointerenter', (e) => { const [x, y] = toLocal(e); mouse.x = mouse.px = x; mouse.y = mouse.py = y; mouse.inside = true; });
+      canvas.addEventListener('pointerdown', (e) => { const [x, y] = toLocal(e); mouse.x = mouse.px = x; mouse.y = mouse.py = y; mouse.inside = true; });
+      canvas.addEventListener('pointermove', (e) => { const [x, y, nx, ny] = toLocal(e); mouse.x = x; mouse.y = y; mouse.nx = nx; mouse.ny = ny; mouse.inside = true; mouse.moved = true; });
+      const leave = () => { mouse.inside = false; };
+      canvas.addEventListener('pointerleave', leave);
+      canvas.addEventListener('pointercancel', leave);
+      canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') leave(); });
+    }
+
+    let yaw = reduced ? 0.36 : 0.3, pitch = reduced ? 0.16 : 0.14, time = 0, last = performance.now(), running = false, visible = true, raf = 0;
+    const light = (() => { const l = [-0.5, 0.45, 0.74], n = Math.hypot(...l); return l.map((v) => v / n); })();
+
+    const frame = (now: number) => {
+      const dt = Math.min((now - last) / 1000, 1 / 30);
+      last = now; time += dt;
+
+      // Caméra qui oscille doucement et suit un peu le curseur : on voit le volume
+      const tyaw = reduced ? 0.36 : 0.3 + Math.sin(time * 0.22) * 0.2 + mouse.nx * 0.22;
+      const tpitch = reduced ? 0.16 : 0.14 + Math.sin(time * 0.17) * 0.04 + mouse.ny * 0.1;
+      yaw += (tyaw - yaw) * Math.min(dt * 2, 1); pitch += (tpitch - pitch) * Math.min(dt * 2, 1);
+      const eye = [Math.sin(yaw) * Math.cos(pitch) * camDist, Math.sin(pitch) * camDist, Math.cos(yaw) * Math.cos(pitch) * camDist];
+      const view = lookAt(eye, [0, 0, 0]);
+      const proj = perspective(FOV, W / H, 0.1, 100);
+      const vp = mul(proj, view);
+
+      // Vitesse du curseur convertie en unités du monde (dans le plan de l'écran)
+      const worldPerPx = (2 * camDist * Math.tan(FOV / 2)) / H;
+      const dx = mouse.x - mouse.px, dy = mouse.y - mouse.py;
+      const rx = [view[0], view[4], view[8]], ry = [view[1], view[5], view[9]];
+      const vx = (dx * worldPerPx) / dt, vy = (dy * worldPerPx) / dt;
+      const target = [rx[0] * vx + ry[0] * vy, rx[1] * vx + ry[1] * vy, rx[2] * vx + ry[2] * vy];
+      const cap = small ? 4.5 : 7, sp = Math.hypot(...target);
+      if (sp > cap) target.forEach((_, i) => (target[i] *= cap / sp));
+      mouseVel = mouseVel.map((v, i) => v + (target[i] - v) * 0.6);
+
+      gl.disable(gl.DEPTH_TEST);
+      if (!reduced) {
+        gl.useProgram(simProg);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo[1 - cur]);
+        gl.viewport(0, 0, TEX, TEX);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pos[cur]);
+        gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, vel[cur]);
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, homeTex);
+        gl.uniform1i(su.uPos, 0); gl.uniform1i(su.uVel, 1); gl.uniform1i(su.uHome, 2);
+        gl.uniformMatrix4fv(su.uViewProj, false, vp);
+        gl.uniform2f(su.uRes, W, H);
+        gl.uniform2f(su.uMouseA, mouse.px, mouse.py);
+        gl.uniform2f(su.uMouseB, mouse.x, mouse.y);
+        gl.uniform3fv(su.uMouseVel, mouseVel);
+        gl.uniform1f(su.uRadius, Math.max(54 * dpr, root.clientHeight * dpr * 0.13));
+        gl.uniform1f(su.uActive, mouse.inside && (dx || dy) ? 1 : 0);
+        gl.uniform1f(su.uDt, dt);
+        gl.uniform1f(su.uTime, time);
+        gl.bindVertexArray(simVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        cur = 1 - cur;
+      }
+      mouse.px = mouse.x; mouse.py = mouse.y;
+
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, W, H);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(drawProg);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pos[cur]);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, homeTex);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, normalTex);
+      gl.uniform1i(du.uPos, 0); gl.uniform1i(du.uHome, 1); gl.uniform1i(du.uNormal, 2);
+      gl.uniformMatrix4fv(du.uViewProj, false, vp);
+      gl.uniform3fv(du.uCam, eye);
+      gl.uniform1f(du.uSize, small ? 0.03 : 0.022);
+      gl.uniform1f(du.uPxPerUnit, H / (2 * Math.tan(FOV / 2)));
+      gl.uniform1i(du.uTexW, TEX);
+      gl.uniform3fv(du.uLight, light);
+      gl.bindVertexArray(drawVao);
+      gl.drawArrays(gl.POINTS, 0, COUNT);
+      gl.bindVertexArray(null);
+
+      if (running) raf = requestAnimationFrame(frame);
+    };
+
+    const setRunning = (on: boolean) => {
+      if (reduced) return;
+      if (on && !running) { running = true; last = performance.now(); raf = requestAnimationFrame(frame); }
+      else if (!on && running) { running = false; cancelAnimationFrame(raf); }
+    };
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; setRunning(visible && !document.hidden); }).observe(root);
+    document.addEventListener('visibilitychange', () => setRunning(visible && !document.hidden));
+    new ResizeObserver(() => { resize(); if (reduced) frame(performance.now()); }).observe(root);
+
+    root.classList.add('is-live');
+    if (!reduced) root.classList.add('is-interactive');
+    if (reduced) frame(performance.now()); else setRunning(true);
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-dust]').forEach(init);
+</script>
