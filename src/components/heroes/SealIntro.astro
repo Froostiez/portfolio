@@ -1,0 +1,419 @@
+---
+// Intro au sceau (idée « clip-path reveal » de Metalab, version enveloppe et carte postale).
+// Page ivoire, mots en serif qui changent de place. Une enveloppe fermée par mon sceau de cire
+// arrive, le sceau saute, le rabat s'ouvre, une carte postale (le hero d'accueil vu par une
+// fenêtre en clip-path) sort de l'enveloppe, se fait timbrer, puis grandit en plein écran.
+import BrushReveal from '../BrushReveal.astro';
+import sealSvg from '../../assets/sceau-cire.svg?raw';
+
+// Dentelure du timbre : trous ronds le long des quatre bords (viewBox 100 x 124)
+const holes: { x: number; y: number }[] = [];
+for (let i = 0; i <= 9; i++) { const x = (100 / 9) * i; holes.push({ x, y: 0 }, { x, y: 124 }); }
+for (let i = 1; i < 11; i++) { const y = (124 / 11) * i; holes.push({ x: 0, y }, { x: 100, y }); }
+---
+<div class="seal-intro" data-seal-intro>
+  <div class="si-page" aria-hidden="true">
+    <span class="si-meta tl">Ferdinand Lacroix</span>
+    <span class="si-meta tr">Portfolio &amp; Lab<br />2026</span>
+    <span class="si-meta bl">Paris · Madrid</span>
+    <span class="si-meta br"><span data-si-time>00:00</span> Paris</span>
+    <span class="si-w"><span>Code</span></span>
+    <span class="si-w"><span>Data</span></span>
+    <span class="si-w"><span><em><span data-l="fr">Curiosité</span><span data-l="en">Curiosity</span></em></span></span>
+    <!-- dos de l'enveloppe (sous la carte) : intérieur et rabat ouvert -->
+    <div class="env env-back">
+      <div class="env-inside"></div>
+      <svg class="env-flap-open" viewBox="0 0 100 58" preserveAspectRatio="none">
+        <path d="M0,58 L50,0 L100,58 Z" fill="#e4d8c2" />
+        <path d="M2,58 L50,3 L98,58" fill="none" stroke="rgba(80,60,40,.12)" stroke-width=".6" vector-effect="non-scaling-stroke" />
+      </svg>
+    </div>
+  </div>
+
+  <div class="si-card" aria-hidden="true">
+    <svg class="si-stamp" viewBox="-4 -4 108 132">
+      <defs>
+        <mask id="si-perf" maskUnits="userSpaceOnUse" x="-4" y="-4" width="108" height="132">
+          <rect x="-4" y="-4" width="108" height="132" fill="#fff" />
+          {holes.map((h) => <circle cx={h.x.toFixed(2)} cy={h.y.toFixed(2)} r="3.6" fill="#000" />)}
+        </mask>
+      </defs>
+      <g mask="url(#si-perf)">
+        <rect x="0" y="0" width="100" height="124" fill="#f6f1e6" />
+        <rect x="7" y="7" width="86" height="110" fill="#7a1a27" />
+        <rect x="11" y="11" width="78" height="102" fill="none" stroke="#f6f1e6" stroke-width=".8" opacity=".7" />
+        <text x="50" y="27" text-anchor="middle" class="st-small">PORTFOLIO</text>
+        <text x="50" y="80" text-anchor="middle" class="st-big">FL</text>
+        <text x="50" y="104" text-anchor="middle" class="st-small">2026 · 0,26 €</text>
+      </g>
+    </svg>
+    <svg class="si-postmark" viewBox="0 0 260 120">
+      <defs><path id="si-arc-top" d="M30,60 A30,30 0 0 1 90,60" /><path id="si-arc-bot" d="M24,60 A36,36 0 0 0 96,60" /></defs>
+      <g fill="none" stroke="currentColor">
+        <circle cx="60" cy="60" r="46" stroke-width="2.4" />
+        <circle cx="60" cy="60" r="22" stroke-width="1.4" />
+        <path d="M112,38 c12,-7 24,7 36,0 s24,-7 36,0 s24,7 36,0 s24,-7 36,0" stroke-width="2.4" />
+        <path d="M112,54 c12,-7 24,7 36,0 s24,-7 36,0 s24,7 36,0 s24,-7 36,0" stroke-width="2.4" />
+        <path d="M112,70 c12,-7 24,7 36,0 s24,-7 36,0 s24,7 36,0 s24,-7 36,0" stroke-width="2.4" />
+        <path d="M112,86 c12,-7 24,7 36,0 s24,-7 36,0 s24,7 36,0 s24,-7 36,0" stroke-width="2.4" />
+      </g>
+      <g fill="currentColor" class="pm-text">
+        <text><textPath href="#si-arc-top" startOffset="50%" text-anchor="middle">PARIS</textPath></text>
+        <text class="pm-date" x="60" y="64" text-anchor="middle" data-si-date>20 XII 26</text>
+        <text><textPath href="#si-arc-bot" startOffset="50%" text-anchor="middle" dominant-baseline="hanging">FL · LAB</textPath></text>
+      </g>
+    </svg>
+  </div>
+
+  <!-- devant de l'enveloppe (au-dessus de la carte) : poche et rabat fermé avec le sceau -->
+  <div class="env env-front" aria-hidden="true">
+    <svg class="env-pocket" viewBox="0 0 100 62" preserveAspectRatio="none">
+      <path d="M0,0 L50,34 L100,0 L100,62 L0,62 Z" fill="#f0e7d6" />
+      <path d="M0,62 L47,30 M100,62 L53,30" fill="none" stroke="rgba(80,60,40,.14)" stroke-width=".7" vector-effect="non-scaling-stroke" />
+      <path d="M0,0 L50,34 L100,0" fill="none" stroke="rgba(80,60,40,.16)" stroke-width=".8" vector-effect="non-scaling-stroke" />
+    </svg>
+    <div class="env-flap">
+      <svg viewBox="0 0 100 58" preserveAspectRatio="none">
+        <path d="M0,0 L100,0 L50,58 Z" fill="#ebe1ce" />
+        <path d="M0,0 L50,58 L100,0" fill="none" stroke="rgba(80,60,40,.22)" stroke-width="1" vector-effect="non-scaling-stroke" />
+      </svg>
+    </div>
+    <div class="si-seal"><Fragment set:html={sealSvg} /></div>
+  </div>
+
+  <button type="button" class="si-replay">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.5-3.5M3 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    <span data-l="fr">Rejouer</span><span data-l="en">Replay</span>
+  </button>
+  <div class="si-hero">
+    <BrushReveal><slot /></BrushReveal>
+  </div>
+</div>
+
+<style is:global>
+  /* Instrument Serif (SIL OFL 1.1, voir src/assets/fonts/OFL-instrument-serif.txt) */
+  @font-face { font-family: 'Instrument Serif'; font-style: normal; font-weight: 400; font-display: swap; src: url('../../assets/fonts/instrument-serif-latin.woff2') format('woff2'); }
+  @font-face { font-family: 'Instrument Serif'; font-style: italic; font-weight: 400; font-display: swap; src: url('../../assets/fonts/instrument-serif-italic-latin.woff2') format('woff2'); }
+  /* Pendant l'intro : barre du haut masquée, curseur normal, pas d'anneau du hero */
+  html.si-intro .nav { opacity: 0; }
+  .nav { transition: opacity .8s ease; }
+  html.si-intro body.has-hero { cursor: auto; }
+  html.si-intro .ring { display: none; }
+</style>
+
+<style>
+  .seal-intro { position: relative; }
+  .si-hero { position: relative; }
+
+  /* ───── Page ivoire (sous la carte) ───── */
+  .si-page {
+    position: fixed; inset: 0; z-index: 60; background: #f3eee4; color: #16131a; overflow: hidden;
+    visibility: hidden; pointer-events: none;
+  }
+  .si-meta { position: absolute; font-size: .72rem; line-height: 1.35; letter-spacing: .04em; text-transform: uppercase; opacity: 0; transition: opacity .6s ease .2s; }
+  .si-meta.tl { left: 28px; top: 26px; }
+  .si-meta.tr { right: 28px; top: 26px; text-align: right; }
+  .si-meta.bl { left: 28px; bottom: 26px; }
+  .si-meta.br { right: 28px; bottom: 26px; font-variant-numeric: tabular-nums; }
+  .si-w {
+    position: absolute; left: 0; top: 0; overflow: hidden; white-space: nowrap; padding: .04em .02em .12em;
+    font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif; font-weight: 400;
+    font-size: clamp(38px, 7.4vw, 118px); line-height: 1; letter-spacing: -0.02em;
+    transition: transform .75s cubic-bezier(.77,0,.18,1);
+  }
+  .si-w > span { display: block; transform: translateY(110%); transition: transform .9s cubic-bezier(.2,.8,.2,1); }
+  .si-w:nth-of-type(2) > span { transition-delay: .08s; }
+  .si-w:nth-of-type(3) > span { transition-delay: .16s; }
+  .si-w em { font-style: italic; }
+  .seal-intro.still .si-w { transition: none; }
+
+  /* ───── Enveloppe (dos sous la carte, devant au-dessus) ───── */
+  .env { position: fixed; left: 0; top: 0; width: 0; height: 0; transform-origin: 50% 50%; pointer-events: none; }
+  .env-back { position: absolute; }
+  .env-inside {
+    position: absolute; inset: 0; background: #dccfb6; border-radius: 3px;
+    box-shadow: 0 40px 70px -34px rgba(40,24,20,.45), 0 4px 14px rgba(40,24,20,.12), inset 0 18px 30px -16px rgba(60,40,20,.35);
+  }
+  .env-flap-open { position: absolute; left: 0; bottom: 100%; width: 100%; height: 58%; transform-origin: 50% 100%; transform: scaleY(0); overflow: visible; }
+  .env-front { z-index: 63; visibility: hidden; }
+  .env-pocket { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 -1px 0 rgba(80,60,40,.06)); }
+  .env-flap { position: absolute; left: 0; top: 0; width: 100%; height: 58%; transform-origin: 50% 0; filter: drop-shadow(0 3px 4px rgba(60,40,20,.18)); }
+  .env-flap svg { width: 100%; height: 100%; display: block; }
+  .si-seal {
+    position: absolute; left: 50%; top: 58%; width: 27%; aspect-ratio: 1; transform: translate(-50%, -50%) rotate(-8deg);
+  }
+  .si-seal :global(svg) { width: 100%; height: 100%; display: block; overflow: visible; }
+
+  /* ───── Carte postale (au-dessus de la fenêtre du hero) ───── */
+  .si-card {
+    position: fixed; z-index: 62; left: 0; top: 0; width: 0; height: 0; pointer-events: none; visibility: hidden;
+    transform-origin: 50% 50%;
+    --b: 0px; --sh: 0;
+    box-shadow: inset 0 0 0 var(--b) #f7f2e7, inset 0 0 0 calc(var(--b) + 1px) rgba(0,0,0,.08),
+      0 40px 70px -30px rgba(40,24,20, calc(.55 * var(--sh))), 0 6px 18px rgba(40,24,20, calc(.18 * var(--sh)));
+  }
+  .si-stamp {
+    position: absolute; top: calc(var(--b) + 7%); right: calc(var(--b) + 4%); width: 15%; height: auto;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,.25)); opacity: 0; transform: translateY(-14px) rotate(10deg) scale(1.2);
+  }
+  .st-small { font: 600 7.5px system-ui, sans-serif; letter-spacing: .14em; fill: #f6f1e6; }
+  .st-big { font-family: 'Instrument Serif', Georgia, serif; font-style: italic; font-size: 46px; fill: #f6f1e6; }
+  .si-postmark {
+    position: absolute; top: calc(var(--b) + 11%); right: calc(var(--b) + 1%); width: 40%; height: auto;
+    color: rgba(26,20,30,.78); mix-blend-mode: multiply; opacity: 0; transform: scale(1.3) rotate(-10deg);
+  }
+  .pm-text { font: 700 10px system-ui, sans-serif; letter-spacing: .12em; }
+  .pm-date { font-size: 11px; }
+
+  /* ───── États posés par le script ───── */
+  .seal-intro.playing .si-page, .seal-intro.playing .si-card, .seal-intro.playing .env-front { visibility: visible; }
+  .seal-intro.playing .si-hero { z-index: 61; will-change: clip-path, transform; }
+  .seal-intro.playing .si-hero :global(.content) { opacity: 0; }
+  .si-hero :global(.content) { transition: opacity .9s ease .15s; }
+  .seal-intro.words .si-w > span { transform: none; }
+  .seal-intro.words .si-meta { opacity: .75; }
+  /* le sceau se signe, puis saute quand on ouvre */
+  .seal-intro.playing .si-seal :global(.mono path) { animation: si-draw .45s cubic-bezier(.65,0,.35,1) forwards; }
+  .seal-intro.playing .si-seal :global(.m-ftop) { animation-delay: .25s !important; }
+  .seal-intro.playing .si-seal :global(.m-fstem) { animation-delay: .36s !important; }
+  .seal-intro.playing .si-seal :global(.m-cross) { animation-delay: .46s !important; }
+  .seal-intro.playing .si-seal :global(.m-lstem) { animation-delay: .54s !important; }
+  .seal-intro.playing .si-seal :global(.m-lbase) { animation-delay: .64s !important; }
+  .si-seal :global(.m-ball) { opacity: 0; }
+  .seal-intro.playing .si-seal :global(.m-ball) { animation: si-fade .3s ease .9s forwards; }
+  .seal-intro.unseal .si-seal { animation: si-pop .55s cubic-bezier(.3,0,.6,1) forwards; }
+  .seal-intro.stamp .si-stamp { opacity: 1; transform: rotate(4deg); transition: opacity .25s ease, transform .55s cubic-bezier(.2,1.4,.4,1); }
+  .seal-intro.postmark .si-postmark { opacity: 1; transform: rotate(-10deg); transition: opacity .12s ease, transform .3s cubic-bezier(.3,1.5,.5,1); }
+  .seal-intro.leave .si-stamp, .seal-intro.leave .si-postmark { opacity: 0; filter: blur(3px); transition: opacity .35s ease, filter .35s ease; }
+  @keyframes si-draw { to { stroke-dashoffset: 0; } }
+  @keyframes si-fade { to { opacity: 1; } }
+  @keyframes si-pop {
+    30% { transform: translate(-50%, -50%) rotate(-14deg) scale(1.08); }
+    to { transform: translate(-50%, -160%) rotate(-40deg) scale(.7); opacity: 0; filter: blur(2px); }
+  }
+
+  .si-replay {
+    position: absolute; z-index: 20; right: 28px; top: 88px; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px;
+    font: inherit; font-size: .82rem; color: #fff; cursor: pointer; border-radius: 999px;
+    background: rgba(20,18,26,.28); border: 1px solid rgba(255,255,255,.28); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  }
+  .si-replay svg { width: 14px; height: 14px; }
+  .si-replay:hover { background: rgba(255,255,255,.18); }
+  @media (max-width: 820px) {
+    .si-replay { right: 18px; top: 132px; }
+    .si-meta.tl, .si-meta.bl { left: 18px; }
+    .si-meta.tr, .si-meta.br { right: 18px; }
+  }
+</style>
+
+<script>
+  // Courbes d'accélération
+  const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+  const easeIn = (x: number) => x * x * x;
+  const easeInOut = (x: number) => (x < 0.5 ? 8 * x ** 4 : 1 - Math.pow(-2 * x + 2, 4) / 2);
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+  const seg = (t: number, a: number, b: number) => clamp01((t - a) / (b - a));
+
+  // Minutage (ms)
+  const ARRIVE = 800;              // l'enveloppe monte et se pose
+  const UNSEAL = 1250;             // le sceau saute
+  const FLAP = [1450, 1800, 2100]; // rabat : se replie, puis se rabat vers le haut
+  const RISE = [1950, 2950];       // la carte sort de l'enveloppe
+  const PARK = [2950, 3550];       // la carte se pose au centre, l'enveloppe s'en va
+  const EXPAND = [3750, 4850];     // la carte grandit en plein écran
+  const TILT = -3;                 // inclinaison de l'ensemble (degrés)
+
+  // Positions des mots autour de la scène : côté (G/D), hauteur (fraction), écart en plus (em)
+  type Spot = { side: 'L' | 'R'; y: number; dx: number };
+  const LAYOUTS: Spot[][] = [
+    [{ side: 'L', y: 0.12, dx: 0.4 }, { side: 'R', y: 0.38, dx: 0 }, { side: 'L', y: 0.6, dx: 0 }],
+    [{ side: 'R', y: 0.1, dx: 0.6 }, { side: 'L', y: 0.36, dx: 0.2 }, { side: 'R', y: 0.62, dx: 0 }],
+    [{ side: 'L', y: 0.22, dx: 0 }, { side: 'R', y: 0.14, dx: 0 }, { side: 'L', y: 0.5, dx: 0.5 }],
+  ];
+
+  // Sur téléphone, les mots passent au-dessus et au-dessous de la scène : x et y en fraction de l'écran
+  const NARROW: { x: number; y: number }[][] = [
+    [{ x: 0.08, y: 0.1 }, { x: 0.92, y: 0.17 }, { x: 0.2, y: 0.76 }],
+    [{ x: 0.9, y: 0.78 }, { x: 0.1, y: 0.12 }, { x: 0.7, y: 0.17 }],
+    [{ x: 0.55, y: 0.1 }, { x: 0.12, y: 0.8 }, { x: 0.85, y: 0.86 }],
+  ];
+
+  const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
+  type Metrics = { vw: number; hh: number; W: number; H: number; B: number; EW: number; EH: number; ey: number };
+
+  document.querySelectorAll<HTMLElement>('[data-seal-intro]').forEach((root) => {
+    const hero = root.querySelector<HTMLElement>('.si-hero')!;
+    const card = root.querySelector<HTMLElement>('.si-card')!;
+    const envBack = root.querySelector<HTMLElement>('.env-back')!;
+    const envFront = root.querySelector<HTMLElement>('.env-front')!;
+    const flap = root.querySelector<HTMLElement>('.env-flap')!;
+    const flapOpen = root.querySelector<SVGElement>('.env-flap-open')!;
+    const words = Array.from(root.querySelectorAll<HTMLElement>('.si-w'));
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+    const timers: number[] = [];
+    let raf = 0;
+
+    // Date du cachet (mois en chiffres romains) et heure de Paris
+    const now = new Date();
+    const dateEl = root.querySelector('[data-si-date]');
+    if (dateEl) dateEl.textContent = `${now.getDate()} ${ROMAN[now.getMonth()]} ${String(now.getFullYear()).slice(2)}`;
+    const timeEl = root.querySelector('[data-si-time]');
+    if (timeEl) timeEl.textContent = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(now);
+
+    // Tailles : carte au format paysage, enveloppe un peu plus grande
+    function metrics(): Metrics {
+      const vw = innerWidth;
+      const hh = hero.offsetHeight || innerHeight;
+      const narrow = vw < 700;
+      const W = Math.min(vw * (narrow ? 0.74 : 0.34), 560, hh * 0.62);
+      const H = W * 0.68;
+      const B = Math.max(6, Math.round(W * 0.03));
+      const EW = W * 1.1, EH = H * 1.1;
+      const ey = hh / 2 + H * 0.32; // centre de l'enveloppe posée
+      return { vw, hh, W, H, B, EW, EH, ey };
+    }
+
+    function placeWords(layout: Spot[], m: Metrics) {
+      const k = LAYOUTS.indexOf(layout);
+      if (m.vw < 700) {
+        words.forEach((w, i) => {
+          const p = NARROW[k][i];
+          const x = 16 + p.x * Math.max(0, m.vw - 32 - w.offsetWidth);
+          w.style.transform = `translate(${x.toFixed(1)}px, ${(p.y * m.hh - w.offsetHeight / 2).toFixed(1)}px)`;
+        });
+        return;
+      }
+      // la scène : la largeur de l'enveloppe, de la carte sortie jusqu'au bas de l'enveloppe
+      const left = (m.vw - m.EW) / 2, right = left + m.EW;
+      const top = m.ey - m.EH / 2 - m.H * 0.75, height = m.EH + m.H * 0.75;
+      words.forEach((w, i) => {
+        const s = layout[i];
+        const fs = parseFloat(getComputedStyle(w).fontSize);
+        const gap = fs * (0.35 + s.dx);
+        const x = s.side === 'L' ? left - gap - w.offsetWidth : right + gap;
+        const y = top + s.y * height;
+        w.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      });
+    }
+
+    function placeEnvelope(cx: number, cy: number, rot: number, alpha: number, m: Metrics) {
+      const tf = `translate(${(cx - m.EW / 2).toFixed(1)}px, ${(cy - m.EH / 2).toFixed(1)}px) rotate(${rot.toFixed(3)}deg)`;
+      for (const el of [envBack, envFront]) {
+        el.style.width = `${m.EW.toFixed(1)}px`;
+        el.style.height = `${m.EH.toFixed(1)}px`;
+        el.style.transform = tf;
+        el.style.opacity = alpha.toFixed(3);
+      }
+    }
+
+    // Fenêtre du hero + cadre de la carte, centrés en (cx, cy)
+    function placeCard(cx: number, cy: number, w: number, h: number, b: number, rot: number, sh: number, m: Metrics) {
+      const top = cy - h / 2, left = cx - w / 2;
+      const bottom = m.hh - (cy + h / 2), right = m.vw - (cx + w / 2);
+      hero.style.clipPath = `inset(${top.toFixed(1)}px ${right.toFixed(1)}px ${bottom.toFixed(1)}px ${left.toFixed(1)}px)`;
+      hero.style.transformOrigin = `${cx.toFixed(1)}px ${cy.toFixed(1)}px`;
+      hero.style.transform = rot ? `rotate(${rot.toFixed(3)}deg)` : '';
+      card.style.width = `${w.toFixed(1)}px`;
+      card.style.height = `${h.toFixed(1)}px`;
+      card.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px) rotate(${rot.toFixed(3)}deg)`;
+      card.style.setProperty('--b', `${b.toFixed(2)}px`);
+      card.style.setProperty('--sh', sh.toFixed(3));
+    }
+
+    function stop() {
+      cancelAnimationFrame(raf);
+      timers.splice(0).forEach(clearTimeout);
+    }
+
+    function finish() {
+      stop();
+      root.classList.remove('playing', 'words', 'unseal', 'stamp', 'postmark', 'leave');
+      document.documentElement.classList.remove('si-intro');
+      hero.style.clipPath = '';
+      hero.style.transform = '';
+      hero.style.transformOrigin = '';
+    }
+
+    // État de toute la scène au temps t (ms)
+    function render(t: number, m: Metrics) {
+      const cx = m.vw / 2;
+      // enveloppe : arrive du bas, se pose, puis repart vers le bas
+      const arrive = easeOut(seg(t, 0, ARRIVE));
+      const away = easeIn(seg(t, PARK[0], PARK[1]));
+      const ey = lerp(m.ey + m.hh * 0.75, m.ey, arrive) + away * m.hh * 0.8;
+      const rot = lerp(TILT * 2.5, TILT, arrive);
+      placeEnvelope(cx, ey, rot, 1 - seg(t, PARK[0] + 250, PARK[1]), m);
+
+      // rabat : le devant se replie (scaleY 1 → 0), puis le dos se déplie vers le haut (0 → 1)
+      const f1 = easeIn(seg(t, FLAP[0], FLAP[1]));
+      const f2 = easeOut(seg(t, FLAP[1], FLAP[2]));
+      flap.style.transform = `scaleY(${(1 - f1).toFixed(3)})`;
+      flap.style.visibility = f1 >= 1 ? 'hidden' : '';
+      flapOpen.style.transform = `scaleY(${f2.toFixed(3)})`;
+
+      // carte : dans l'enveloppe, sort vers le haut (repère de l'enveloppe), puis se pose au centre
+      const rise = easeInOut(seg(t, RISE[0], RISE[1]));
+      const oy = lerp(m.EH * 0.04, -m.EH / 2 - m.H * 0.3, rise);
+      const a = (rot * Math.PI) / 180;
+      const inX = cx - Math.sin(a) * oy, inY = ey + Math.cos(a) * oy;
+      const park = easeInOut(seg(t, PARK[0], PARK[1]));
+      let x = lerp(inX, cx, park), y = lerp(inY, m.hh / 2, park);
+      let r = lerp(rot, TILT * 0.6, park);
+      let w = m.W, h = m.H, b = m.B, sh = Math.max(rise, park);
+      // plein écran
+      const ex = easeInOut(seg(t, EXPAND[0], EXPAND[1]));
+      if (ex > 0) {
+        x = lerp(x, cx, ex); y = lerp(y, m.hh / 2, ex); r = lerp(r, 0, ex);
+        w = lerp(m.W, m.vw, ex); h = lerp(m.H, m.hh, ex); b = lerp(m.B, 0, ex); sh = 1 - ex;
+      }
+      placeCard(x, y, w, h, b, r, sh, m);
+    }
+
+    async function play() {
+      stop();
+      if (reduce.matches) { finish(); return; }
+      scrollTo(0, 0);
+      root.classList.remove('words', 'unseal', 'stamp', 'postmark', 'leave');
+      // relance le tracé du monogramme
+      root.querySelectorAll<SVGElement>('.si-seal, .si-seal .mono path, .si-seal .m-ball').forEach((p) => {
+        p.style.animation = 'none'; void p.getBoundingClientRect(); p.style.animation = '';
+      });
+      root.classList.add('playing');
+      document.documentElement.classList.add('si-intro');
+
+      let m = metrics();
+      render(0, m);
+      try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 600))]); } catch { /* polices indisponibles */ }
+      m = metrics();
+      // première pose des mots sans glissement
+      root.classList.add('still');
+      placeWords(LAYOUTS[0], m);
+      void root.offsetWidth;
+      root.classList.remove('still');
+
+      const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+      at(120, () => root.classList.add('words'));
+      at(UNSEAL, () => root.classList.add('unseal'));
+      at(1500, () => placeWords(LAYOUTS[1], m));
+      at(2500, () => placeWords(LAYOUTS[2], m));
+      at(2650, () => root.classList.add('stamp'));
+      at(3000, () => root.classList.add('postmark'));
+      at(3400, () => placeWords(LAYOUTS[0], m));
+      at(EXPAND[0] - 100, () => root.classList.add('leave'));
+
+      const t0 = performance.now();
+      const tick = (nowMs: number) => {
+        const t = nowMs - t0;
+        if (t >= EXPAND[1]) { finish(); return; }
+        raf = requestAnimationFrame(tick);
+        render(t, m);
+      };
+      raf = requestAnimationFrame(tick);
+    }
+
+    root.querySelector('.si-replay')?.addEventListener('click', play);
+    play();
+  });
+</script>

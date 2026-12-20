@@ -2,6 +2,7 @@
 import { existsSync } from 'node:fs';
 import Base from '../../layouts/Base.astro';
 import BrushReveal from '../../components/BrushReveal.astro';
+import SealIntro from '../../components/heroes/SealIntro.astro';
 import CrossField from '../../components/heroes/CrossField.astro';
 import Bokeh from '../../components/heroes/Bokeh.astro';
 import Meadow from '../../components/heroes/Meadow.astro';
@@ -27,6 +28,7 @@ export function getStaticPaths() {
 // Associe chaque slug à son composant.
 const demos: Record<string, any> = {
   'brush-reveal': BrushReveal,
+  'intro-sceau': SealIntro,
   'foret': ForestReveal,
   'glace-et-lave': IceLavaReveal,
   'concept': LiquidConcept,

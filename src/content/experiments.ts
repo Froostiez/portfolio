@@ -40,6 +40,18 @@ export const experiments: Experiment[] = [
     thumb: '/images/lab/thumbs/brush-reveal.webp',
   },
   {
+    slug: 'intro-sceau',
+    title: 'Intro au sceau',
+    titleEn: 'Seal intro',
+    date: '2026-12',
+    description: 'Une intro façon « clip-path reveal » : sur une page ivoire, les mots Code, Data, Curiosité changent de place pendant qu’une enveloppe fermée par mon sceau de cire bordeaux arrive. Le sceau saute, le rabat s’ouvre, une carte postale en sort et se fait timbrer (timbre, cachet de la poste du jour), puis elle grandit en plein écran sur le hero d’accueil. Bouton pour rejouer.',
+    descriptionEn: 'A clip-path reveal intro: on an ivory page, the words Code, Data, Curiosity swap places while an envelope closed with my burgundy wax seal comes in. The seal pops, the flap opens, a postcard slides out and gets stamped (stamp, postmark with the day’s date), then it grows to full screen on the home hero. A button replays it.',
+    tags: ['clip-path', 'svg', 'animation', 'logo'],
+    stars: 3,
+    category: 'revelation',
+    thumb: '/images/lab/thumbs/intro-sceau.webp',
+  },
+  {
     slug: 'foret',
     title: 'Forêt',
     titleEn: 'Forest',
