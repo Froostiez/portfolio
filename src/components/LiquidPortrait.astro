@@ -1,0 +1,737 @@
+---
+// Portrait « liquid cursor reveal », fidèle au site de Lando Norris : une tache à bord net suit le curseur,
+// s'étire et se creuse avec le geste puis se résorbe, et fait apparaître la photo cachée à l'intérieur.
+// Les deux photos sont alignées sur les yeux (même cadrage, 4:5).
+// WebGL2 : simulation de fluide (advection, tourbillons, pression) qui transporte l'encre de la tache.
+// Sans WebGL2, la photo du dessus reste affichée telle quelle.
+import { url } from '../utils';
+const {
+  // comme le casque du site de Lando Norris : le visage au repos, le casque intégral apparaît sous le curseur
+  top = '/images/about/portrait.webp',          // photo visible au départ
+  // photo(s) révélée(s) par le curseur. Plusieurs : carrousel, la suivante à chaque fois que la tache se referme.
+  // '3d' = casque intégral 3D (three.js, src/scripts/helmet3d.ts) posé sur la photo du dessus.
+  under = '/images/about/portrait-casque-lunettes.webp' as string | string[],
+  // image « casque invisible » (contours blancs) montrée autour de la tache, une par photo cachée ('' = aucune)
+  ghost = '/images/about/portrait-casque-lunettes-fantome.webp' as string | string[],
+  // plusieurs versions au choix (pastille sous le portrait). Sans variants : une seule version (top/under/ghost).
+  variants = [
+    { fr: 'Casque', en: 'Helmet', top: '/images/about/portrait.webp',
+      under: '/images/about/portrait-casque-lunettes.webp', ghost: '/images/about/portrait-casque-lunettes-fantome.webp' },
+    { fr: 'Capuche', en: 'Hood', top: '/images/about/portrait-rouge.webp',
+      under: '/images/about/portrait-masque.webp', ghost: '/images/about/portrait-masque-fantome.webp' },
+  ] as { fr: string; en: string; top: string; under: string | string[]; ghost: string | string[] }[] | null,
+  alt = 'Ferdinand Lacroix',
+} = Astro.props;
+const arr = (v: string | string[]) => (Array.isArray(v) ? v : [v]);
+const fix = (v: { top: string; under: string | string[]; ghost: string | string[] }) => ({
+  top: url(v.top),
+  under: arr(v.under).map((u) => (u === '3d' ? u : url(u))),
+  ghost: arr(v.ghost).map((g) => (g ? url(g) : '')),
+});
+const custom = Astro.props.top || Astro.props.under || Astro.props.ghost;
+const list = !custom && variants?.length ? variants : [{ fr: '', en: '', top, under, ghost }];
+const data = list.map(fix);
+---
+<div class="lp-wrap" data-lp data-variants={JSON.stringify(data)}>
+  <figure class="lp">
+    <div class="lp-stage">
+      <img class="lp-fallback" src={data[0].top} alt={alt} width="1000" height="1250" decoding="async" />
+      <canvas aria-hidden="true"></canvas>
+    </div>
+    <figcaption class="lp-hint" aria-hidden="true">
+      <span data-l="fr"><span class="m">passe la souris</span><span class="t">glisse le doigt</span></span>
+      <span data-l="en"><span class="m">hover me</span><span class="t">swipe me</span></span>
+    </figcaption>
+  </figure>
+  {list.length > 1 && (
+    <div class="lp-switch" role="group" aria-label="Version du portrait / Portrait version">
+      {list.map((v, i) => (
+        <button type="button" data-v={i} aria-pressed={i === 0 ? 'true' : 'false'}>
+          <span data-l="fr">{v.fr}</span><span data-l="en">{v.en}</span>
+        </button>
+      ))}
+    </div>
+  )}
+</div>
+
+<script>
+  // ───────── CONFIG ─────────
+  const SIM_RES = 96;           // grille de vitesse (côté court)
+  const DYE_RES = 512;          // grille de l'encre de révélation (côté court)
+  const PRESSURE_ITER = 18;
+  const CURL = 10;              // tourbillons : la tache s'enroule et se creuse en suivant le geste
+  const SPLAT_FORCE = 1100;     // élan donné au liquide par le curseur (étire la tache dans le sens du geste)
+  const RADIUS = 0.0026;        // taille de la tache (variance de la gaussienne, en uv²) : trait fin comme sur la vidéo
+  const INK = 0.9;              // encre déposée à chaque passage (cumulée, plafonnée à INK_MAX)
+  const INK_MAX = 1.25;         // plus c'est haut, plus la tache tient
+  const VEL_FADE = 1.8;         // le courant se calme
+  const FADE = 2.4;             // vitesse à laquelle la tache se résorbe (par seconde), même pendant le geste
+  const THRESHOLD = 0.5;        // seuil de l'encre : bord net au-dessus, rien en dessous
+  const GHOST = 0.16;           // reflet très léger de la photo cachée autour de la tache (0 = aucun)
+  const GHOST_IMG = 0.95;       // force du « casque invisible » quand une image fantôme est fournie (prop ghost)
+  const GHOST_REACH = 0.03;     // seuil de l'aura où le casque invisible commence (plus bas = plus loin)
+  const AURA = 9;               // le « casque invisible » s'étend sur une zone AURA fois plus large (en surface) que la tache
+  const AURA_FADE = 0.9;        // il s'efface plus lentement que la tache (par seconde)
+  const WAVE = 1;               // onde qui parcourt le casque invisible (0 = aucune)
+  const TOPO = 0.13;            // lignes topographiques du fond : force près du curseur
+  const TOPO_IDLE = 0.035;      // … et au repos
+  const TILT_DEG = { x: 7, y: 5 };   // la photo s'incline vers le curseur, comme une tête qui le suit
+  const WOBBLE = 0.04;          // ondulation lente du bord (0 = bord parfaitement lisse)
+  const INTRO = true;           // petit passage automatique à la première apparition (désactivé si mouvement réduit)
+
+  type Prog = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
+  type FBO = { tex: WebGLTexture; fbo: WebGLFramebuffer; w: number; h: number; attach(i: number): number };
+
+  const load = (src: string) => new Promise<HTMLImageElement>((ok, ko) => {
+    const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = ko; i.src = src;
+  });
+
+  type Variant = { top: string; under: string[]; ghost: string[] };
+  async function start(root: HTMLElement) {
+    const fig = root.querySelector<HTMLElement>('.lp')!;
+    const stage = root.querySelector<HTMLElement>('.lp-stage')!;
+    const fallback = root.querySelector<HTMLImageElement>('.lp-fallback')!;
+    const canvas = fig.querySelector('canvas')!;
+    const gl = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, premultipliedAlpha: false });
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const variants: Variant[] = JSON.parse(root.dataset.variants || '[]');
+    if (!gl || !gl.getExtension('EXT_color_buffer_float')) {
+      // sans WebGL2 la pastille change quand même la photo affichée
+      const bs = [...root.querySelectorAll<HTMLButtonElement>('.lp-switch button')];
+      bs.forEach((b) => b.addEventListener('click', () => {
+        bs.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        fallback.src = variants[Number(b.dataset.v)].top;
+      }));
+      return;
+    }
+    // chaque calque caché : une image, ou le casque 3D (canvas redessiné quand il pivote)
+    type Layer = { src: TexImageSource; draw?: (tx: number, ty: number) => void; drawn?: boolean };
+    const fetchVariant = async (v: Variant) => {
+      const imTop = await load(v.top);
+      const layers: Layer[] = await Promise.all(v.under.map(async (u) => {
+        if (u !== '3d') return { src: await load(u) };
+        const { createHelmet } = await import('../scripts/helmet3d');
+        const h = createHelmet(imTop, Math.min(1000, imTop.width)); h.draw(0, 0);
+        return { src: h.canvas, draw: h.draw };
+      }));
+      const ghostImgs = await Promise.all(layers.map((_, i) => (v.ghost[i] ? load(v.ghost[i]) : Promise.resolve(null))));
+      return { imTop, layers, ghostImgs };
+    };
+    let { imTop, layers, ghostImgs } = await fetchVariant(variants[0]);
+    if (!layers.length) return;
+    let current = 0;
+
+    // ───────── shaders ─────────
+    const VS = `#version 300 es
+      precision highp float;
+      in vec2 aPosition; uniform vec2 texelSize;
+      out vec2 vUv, vL, vR, vT, vB;
+      void main() {
+        vUv = aPosition * .5 + .5;
+        vL = vUv - vec2(texelSize.x, 0.); vR = vUv + vec2(texelSize.x, 0.);
+        vT = vUv + vec2(0., texelSize.y); vB = vUv - vec2(0., texelSize.y);
+        gl_Position = vec4(aPosition, 0., 1.);
+      }`;
+    const head = `#version 300 es
+      precision highp float; precision highp sampler2D;
+      in vec2 vUv, vL, vR, vT, vB; out vec4 o;\n`;
+    const FS = {
+      // trait continu entre la position précédente et la nouvelle (pas de « perles » quand on va vite)
+      splat: head + `uniform sampler2D uTarget; uniform float aspect; uniform vec3 radius, cap, color; uniform vec2 a, b; uniform float keep;
+        void main() {
+          vec2 p = vUv - a, s = b - a; p.x *= aspect; s.x *= aspect;
+          float t = clamp(dot(p, s) / max(dot(s, s), 1e-6), 0., 1.);
+          vec2 d = p - s * t;
+          vec3 add = exp(-dot(d, d) / radius) * color, old = texture(uTarget, vUv).xyz;
+          // keep = 1 : l'encre fraîche sous le curseur reste pleine même si le courant emporte l'ancienne
+          vec3 v = mix(old + add, max(old + add * .35, add), keep);
+          o = vec4(min(v, cap), 1.);
+        }`,
+      advection: head + `uniform sampler2D uVelocity, uSource; uniform vec2 velTexel; uniform float dt; uniform vec3 dissipation;
+        void main() { vec2 c = vUv - dt * texture(uVelocity, vUv).xy * velTexel; o = vec4(texture(uSource, c).xyz / (1. + dissipation * dt), 1.); }`,
+      divergence: head + `uniform sampler2D uVelocity;
+        void main() {
+          float L = texture(uVelocity, vL).x, R = texture(uVelocity, vR).x, T = texture(uVelocity, vT).y, B = texture(uVelocity, vB).y;
+          vec2 C = texture(uVelocity, vUv).xy;
+          if (vL.x < 0.) L = -C.x; if (vR.x > 1.) R = -C.x; if (vT.y > 1.) T = -C.y; if (vB.y < 0.) B = -C.y;
+          o = vec4(.5 * (R - L + T - B), 0., 0., 1.);
+        }`,
+      curl: head + `uniform sampler2D uVelocity;
+        void main() { float L = texture(uVelocity, vL).y, R = texture(uVelocity, vR).y, T = texture(uVelocity, vT).x, B = texture(uVelocity, vB).x;
+          o = vec4(.5 * (R - L - T + B), 0., 0., 1.); }`,
+      vorticity: head + `uniform sampler2D uVelocity, uCurl; uniform float curl, dt;
+        void main() {
+          float L = texture(uCurl, vL).x, R = texture(uCurl, vR).x, T = texture(uCurl, vT).x, B = texture(uCurl, vB).x, C = texture(uCurl, vUv).x;
+          vec2 f = .5 * vec2(abs(T) - abs(B), abs(R) - abs(L)); f /= length(f) + 1e-4; f *= curl * C; f.y *= -1.;
+          vec2 v = texture(uVelocity, vUv).xy + f * dt; o = vec4(clamp(v, -1000., 1000.), 0., 1.);
+        }`,
+      pressure: head + `uniform sampler2D uPressure, uDivergence;
+        void main() { float L = texture(uPressure, vL).x, R = texture(uPressure, vR).x, T = texture(uPressure, vT).x, B = texture(uPressure, vB).x;
+          o = vec4((L + R + B + T - texture(uDivergence, vUv).x) * .25, 0., 0., 1.); }`,
+      gradient: head + `uniform sampler2D uPressure, uVelocity;
+        void main() { float L = texture(uPressure, vL).x, R = texture(uPressure, vR).x, T = texture(uPressure, vT).x, B = texture(uPressure, vB).x;
+          o = vec4(texture(uVelocity, vUv).xy - vec2(R - L, T - B), 0., 1.); }`,
+      clear: head + `uniform sampler2D uTexture; uniform float value; void main() { o = value * texture(uTexture, vUv); }`,
+      // bord net et opaque comme sur la vidéo ; autour, le casque invisible (avec une onde) et les lignes du fond
+      display: head + `uniform sampler2D uTop, uUnder, uDye, uGhost; uniform vec2 dyeTexel, cover, tilt; uniform vec4 burst; uniform float aspect, time, threshold, ghost, reach, wobble, wave, topo, topoIdle;
+        float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+          return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+        float fbm(vec2 p) { float v = 0., a = .5; for (int k = 0; k < 4; k++) { v += a * n(p); p = p * 2.03 + 1.7; a *= .5; } return v; }
+        vec2 img(vec2 p) { return (p - .5) * cover + .5; }   // object-fit: cover
+        vec2 ink(vec2 p, vec2 e) {
+          return (texture(uDye, p).rg * 4. + texture(uDye, p + vec2(e.x, 0)).rg + texture(uDye, p - vec2(e.x, 0)).rg
+                + texture(uDye, p + vec2(0, e.y)).rg + texture(uDye, p - vec2(0, e.y)).rg) / 8.;
+        }
+        void main() {
+          vec2 dd = ink(vUv, dyeTexel * 2.5);
+          float d = dd.r, aura = ink(vUv, dyeTexel * 6.).g;
+          d += (n(vUv * 3. + time * .15) - .5) * wobble * smoothstep(0., .3, d);
+          float w = max(fwidth(d) * .9, .002);
+          float k = smoothstep(threshold - w, threshold + w, d);          // 1 = photo cachée
+          // clic : une flaque part du point cliqué, couvre tout le portrait puis se disperse en gouttes
+          if (burst.z > 0.) {
+            vec2 bp = vUv - burst.xy; bp.x *= aspect;
+            float ang = atan(bp.y, bp.x);
+            float rim = ((n(vec2(ang * 2.5, time * .8)) - .5) * .16 + (n(vec2(ang * 8., -time * 1.3)) - .5) * .07) * smoothstep(0., .25, burst.z);
+            float drops = (fbm(vUv * vec2(5., 6.) + time * .35) - .5) * burst.w * 1.1;
+            float bf = burst.z - length(bp) + rim + drops;
+            float bw = max(fwidth(bf) * .9, .002);
+            k = max(k, smoothstep(-bw, bw, bf));
+          }
+          // la tête suit le curseur : léger décalage de l'image (le cadre, lui, pivote en CSS)
+          vec2 ui = img(vUv - tilt * vec2(.012, .01));
+          vec3 base = texture(uTop, ui).rgb, hidden = texture(uUnder, ui).rgb;
+          // lignes topographiques sur le fond (pas sur la personne), plus visibles près du curseur
+          float s = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
+          float lum = dot(base, vec3(.333));
+          float bgm = smoothstep(.07, .03, s) * smoothstep(.42, .55, lum) * (1. - smoothstep(.4, .3, vUv.y) * step(abs(vUv.x - .5), .36));
+          float f = fbm(vUv * vec2(1.6, 2.) + vec2(3.1, 7.4) + tilt * .03) * 7.;
+          float line = 1. - clamp(abs(fract(f) - .5) / max(fwidth(f), 1e-4) - .6, 0., 1.);
+          vec3 c = base * (1. - line * bgm * (topoIdle + topo * smoothstep(.0, .35, aura)));
+          // casque invisible : contours et verre dépoli de la photo cachée, traversés par une onde
+          float ga = smoothstep(reach, .4, aura) * (1. - k) * ghost;
+          vec2 gr = vec2(dFdx(aura), dFdy(aura));
+          float wv = sin(aura * 30. - time * 6.);
+          // seuls les traits du casque ondulent (différence image fantôme - photo), pas le visage
+          vec2 off = gr * wv * wave * 1.5;
+          vec3 strokes = texture(uGhost, ui + off).rgb - texture(uTop, ui + off).rgb;
+          ga *= 1. - wave * .35 * (.5 + .5 * wv);
+          c += strokes * ga * 1.8;
+          c = mix(c, hidden, k);
+          c += (h(gl_FragCoord.xy + time) - .5) / 255.;
+          o = vec4(c, 1.);
+        }`,
+    };
+
+    const compile = (type: number, src: string) => {
+      const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader');
+      return s;
+    };
+    const vs = compile(gl.VERTEX_SHADER, VS);
+    const program = (fs: string): Prog => {
+      const p = gl.createProgram()!;
+      gl.attachShader(p, vs); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+      gl.bindAttribLocation(p, 0, 'aPosition'); gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link');
+      const u: Prog['u'] = {};
+      const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i)!.name; u[name] = gl.getUniformLocation(p, name); }
+      return { p, u };
+    };
+    const P = Object.fromEntries(Object.entries(FS).map(([k, v]) => [k, program(v)])) as Record<keyof typeof FS, Prog>;
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, -1, 1, 1, 1, 1, -1]), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.STATIC_DRAW);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(0);
+
+    // ───────── textures ─────────
+    const imageTex = (im: TexImageSource) => {
+      const t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, im);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      return t;
+    };
+    const tTop = imageTex(imTop), tUnder = imageTex(layers[0].src);
+    let ghosts = ghostImgs.map((im) => (im ? imageTex(im) : null));
+    const uploadTo = (t: WebGLTexture, src: TexImageSource) => {
+      gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D);
+    };
+    const upload = (src: TexImageSource) => uploadTo(tUnder, src);
+    // la tête suit le curseur : le cadre pivote un peu (CSS 3D), l'image glisse un peu (shader), le casque 3D tourne
+    const tilt = { x: 0, y: 0, tx: 0, ty: 0 };
+    const tiltMoving = () => Math.abs(tilt.tx - tilt.x) + Math.abs(tilt.ty - tilt.y) > 0.002;
+    const updateTilt = (dt: number) => {
+      const moving = tiltMoving();
+      if (moving) {
+        const a = 1 - Math.exp(-dt * 6);
+        tilt.x += (tilt.tx - tilt.x) * a; tilt.y += (tilt.ty - tilt.y) * a;
+        if (!reduced) stage.style.transform =
+          `perspective(1100px) rotateX(${(tilt.y * TILT_DEG.y).toFixed(2)}deg) rotateY(${(tilt.x * TILT_DEG.x).toFixed(2)}deg) scale(1.07)`;
+      }
+      const L = layers[current];
+      if (L.draw && (moving || !L.drawn)) { L.draw(tilt.x, tilt.y); upload(L.src); L.drawn = true; }
+    };
+    const bindTex = (t: WebGLTexture, i: number) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); return i; };
+
+    const fbo = (w: number, h: number, ifmt: number, fmt: number): FBO => {
+      gl.activeTexture(gl.TEXTURE0);
+      const tex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, gl.HALF_FLOAT, null);
+      const f = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      return { tex, fbo: f, w, h, attach: (i) => bindTex(tex, i) };
+    };
+    const double = (w: number, h: number, ifmt: number, fmt: number) => {
+      let a = fbo(w, h, ifmt, fmt), b = fbo(w, h, ifmt, fmt);
+      return { get read() { return a; }, get write() { return b; }, swap() { [a, b] = [b, a]; }, w, h, tx: 1 / w, ty: 1 / h };
+    };
+
+    // la figure garde le ratio 4:5 : on dimensionne les grilles une fois sur ce ratio
+    const ar = imTop.width / imTop.height;   // < 1 : portrait
+    const grid = (r: number) => ar < 1 ? [r, Math.round(r / ar)] : [Math.round(r * ar), r];
+    const [sw, sh] = grid(SIM_RES), [dw, dh] = grid(DYE_RES);
+    const dye = double(dw, dh, gl.RG16F, gl.RG), vel = double(sw, sh, gl.RG16F, gl.RG);
+    const pres = double(sw, sh, gl.R16F, gl.RED), div = fbo(sw, sh, gl.R16F, gl.RED), curl = fbo(sw, sh, gl.R16F, gl.RED);
+
+    const blit = (target: FBO | null) => {
+      if (target) { gl.viewport(0, 0, target.w, target.h); gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); }
+      else { gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+      gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+    };
+    const use = (pr: Prog, tx: number, ty: number) => { gl.useProgram(pr.p); gl.uniform2f(pr.u.texelSize, tx, ty); return pr.u; };
+    const aspect = () => canvas.clientWidth / Math.max(1, canvas.clientHeight);
+
+    function size() {
+      const r = fig.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+      canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr));
+    }
+    size();
+
+    // ───────── simulation ─────────
+    const splat = (ax: number, ay: number, bx: number, by: number, fx: number, fy: number, ink: number, rad = RADIUS) => {
+      const u = use(P.splat, vel.tx, vel.ty);
+      gl.uniform1f(u.aspect, aspect()); gl.uniform2f(u.a, ax, ay); gl.uniform2f(u.b, bx, by); gl.uniform3f(u.radius, rad, rad, rad);
+      gl.uniform1i(u.uTarget, vel.read.attach(0)); gl.uniform3f(u.color, fx, fy, 0); gl.uniform3f(u.cap, 1e4, 1e4, 1e4); gl.uniform1f(u.keep, 0);
+      blit(vel.write); vel.swap();
+      // r = tache (révélation), g = aura plus large (casque invisible, lignes du fond)
+      gl.uniform3f(u.radius, rad, rad * AURA, rad);
+      gl.uniform1i(u.uTarget, dye.read.attach(0)); gl.uniform3f(u.color, ink, ink * 0.5, 0); gl.uniform3f(u.cap, INK_MAX, 1, 1); gl.uniform1f(u.keep, 1);
+      blit(dye.write); dye.swap();
+    };
+
+    let lastInput = -1e9;
+    const step = (dt: number) => {
+      let u = use(P.curl, vel.tx, vel.ty); gl.uniform1i(u.uVelocity, vel.read.attach(0)); blit(curl);
+      u = use(P.vorticity, vel.tx, vel.ty);
+      gl.uniform1i(u.uVelocity, vel.read.attach(0)); gl.uniform1i(u.uCurl, curl.attach(1)); gl.uniform1f(u.curl, CURL); gl.uniform1f(u.dt, dt);
+      blit(vel.write); vel.swap();
+      u = use(P.divergence, vel.tx, vel.ty); gl.uniform1i(u.uVelocity, vel.read.attach(0)); blit(div);
+      u = use(P.clear, vel.tx, vel.ty); gl.uniform1i(u.uTexture, pres.read.attach(0)); gl.uniform1f(u.value, 0.8); blit(pres.write); pres.swap();
+      u = use(P.pressure, vel.tx, vel.ty); gl.uniform1i(u.uDivergence, div.attach(0));
+      for (let i = 0; i < PRESSURE_ITER; i++) { gl.uniform1i(u.uPressure, pres.read.attach(1)); blit(pres.write); pres.swap(); }
+      u = use(P.gradient, vel.tx, vel.ty); gl.uniform1i(u.uPressure, pres.read.attach(0)); gl.uniform1i(u.uVelocity, vel.read.attach(1)); blit(vel.write); vel.swap();
+      u = use(P.advection, vel.tx, vel.ty); gl.uniform2f(u.velTexel, vel.tx, vel.ty); gl.uniform1f(u.dt, dt);
+      gl.uniform1i(u.uVelocity, vel.read.attach(0)); gl.uniform1i(u.uSource, vel.read.attach(0)); gl.uniform3f(u.dissipation, VEL_FADE, VEL_FADE, VEL_FADE);
+      blit(vel.write); vel.swap();
+      // la tache se résorbe en continu, comme sur la vidéo : elle suit le curseur et disparaît derrière lui
+      gl.uniform1i(u.uVelocity, vel.read.attach(0)); gl.uniform1i(u.uSource, dye.read.attach(1)); gl.uniform3f(u.dissipation, FADE, AURA_FADE, 0);
+      blit(dye.write); dye.swap();
+    };
+
+    const t0 = performance.now();
+    const render = () => {
+      const u = use(P.display, 0, 0);
+      gl.uniform1i(u.uTop, bindTex(tTop, 0)); gl.uniform1i(u.uUnder, bindTex(tUnder, 1));
+      gl.uniform1i(u.uDye, dye.read.attach(2));
+      gl.uniform2f(u.dyeTexel, dye.tx, dye.ty);
+      const ca = aspect() / ar;   // object-fit: cover
+      gl.uniform2f(u.cover, ca > 1 ? 1 : ca, ca > 1 ? 1 / ca : 1);
+      gl.uniform1f(u.time, (performance.now() - t0) / 1000);
+      gl.uniform1f(u.threshold, THRESHOLD); gl.uniform1f(u.wobble, WOBBLE);
+      const gh = ghosts[current];
+      gl.uniform1i(u.uGhost, bindTex(gh || tUnder, 3));
+      gl.uniform1f(u.ghost, gh ? GHOST_IMG : GHOST); gl.uniform1f(u.reach, gh ? GHOST_REACH : 0.04);
+      gl.uniform1f(u.wave, gh ? WAVE : 0); gl.uniform1f(u.topo, TOPO); gl.uniform1f(u.topoIdle, TOPO_IDLE);
+      gl.uniform2f(u.tilt, tilt.x, tilt.y);
+      gl.uniform1f(u.aspect, aspect()); gl.uniform4f(u.burst, burst.x, burst.y, burst.r, burst.chaos);
+      blit(null);
+    };
+    const reset = () => {
+      for (const t of [dye, vel, pres]) for (const f of [t.read, t.write]) { gl.bindFramebuffer(gl.FRAMEBUFFER, f.fbo); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+    };
+
+    // ───────── pointeur ─────────
+    let last: { x: number; y: number; t: number } | null = null;
+    const toUv = (cx: number, cy: number) => {
+      const r = fig.getBoundingClientRect();
+      return { x: (cx - r.left) / r.width, y: 1 - (cy - r.top) / r.height };
+    };
+    const move = (x: number, y: number, user = true) => {
+      const now = performance.now();
+      if (last) {
+        const dx = x - last.x, dy = y - last.y, dist = Math.hypot(dx, dy);
+        if (dist > 0.0005) {
+          // plus on va vite, plus le pinceau s'élargit (un peu) et plus le liquide est poussé
+          const speed = Math.min(1, dist / 0.08);
+          splat(last.x, last.y, x, y, dx * SPLAT_FORCE, dy * SPLAT_FORCE, INK, RADIUS * (1 + speed * 0.8));
+        }
+      } else {
+        splat(x, y, x, y, 0, 0, INK * 0.6);
+      }
+      last = { x, y, t: now }; lastInput = now; if (user) { tilt.tx = (x - 0.5) * 2; tilt.ty = (y - 0.5) * 2; }
+      if (user) { fig.classList.add('touched'); introOn = false; }
+      wake();
+    };
+    // une souris rapide envoie des centaines d'événements par seconde : on ne garde que la dernière position,
+    // traitée une fois par image (sinon les dépôts d'encre s'empilent sur la carte graphique et le liquide prend du retard)
+    let pending: { x: number; y: number } | null = null;
+    fig.addEventListener('pointermove', (e) => { pending = toUv(e.clientX, e.clientY); wake(); });
+    fig.addEventListener('pointerdown', (e) => { last = null; pending = null; const p = toUv(e.clientX, e.clientY); move(p.x, p.y); });
+    fig.addEventListener('pointerleave', () => { last = null; tilt.tx = 0; tilt.ty = 0; wake(); });
+    fig.addEventListener('pointercancel', () => { last = null; });
+
+    // ───────── clic : la photo cachée envahit tout le portrait, puis le liquide se disperse ─────────
+    const burst = { x: .5, y: .5, r: 0, chaos: 0, t0: -1 };
+    const BURST = { grow: 1.3, hold: 0, back: .22, size: 1 };   // s : étalement doux, à peine plein, retrait aussitôt
+    fig.addEventListener('click', (e) => {
+      // une flaque à la fois : les clics pendant qu'elle s'étale sont ignorés (sinon elle repart de zéro et le courant s'emballe)
+      if (burst.t0 >= 0) return;
+      fig.dataset.bursting = '1';
+      const p = toUv(e.clientX, e.clientY);
+      burst.x = p.x; burst.y = p.y; burst.t0 = performance.now();
+      // le portrait n'est entièrement couvert qu'à la toute fin de l'étalement : rayon = coin le plus loin + la marge du bord irrégulier
+      const asp = aspect();
+      BURST.size = Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([cx, cy]) => Math.hypot((cx - p.x) * asp, cy - p.y))) - .02;
+      fig.classList.add('touched'); introOn = false; lastInput = performance.now(); wake();
+    });
+    const updateBurst = (now: number) => {
+      if (burst.t0 < 0) return false;
+      const t = (now - burst.t0) / 1000, { grow, hold, back, size } = BURST;
+      if (t < grow) { const u = t / grow; burst.r = .02 + (size - .02) * u * u * u; burst.chaos = 0; }   // part lentement puis accélère jusqu'aux coins
+      else if (t < grow + hold) { burst.r = size; burst.chaos = 0; }
+      else if (t < grow + hold + back) { const u = (t - grow - hold) / back; burst.r = size * Math.pow(1 - u, 3) - .3 * u; burst.chaos = u; }
+      else { burst.t0 = -1; burst.r = 0; burst.chaos = 0; delete fig.dataset.bursting; reset(); last = null; return false; }   // on repart d'un liquide propre
+      lastInput = now;
+      return true;
+    };
+
+    // ───────── introduction : une courbe douce passe sur le visage, puis se referme ─────────
+    let introOn = false, introT = 0;
+    const introPath = (t: number) => {   // t de 0 à 1 : arc de gauche à droite, au niveau des yeux puis de la bouche
+      const a = t * Math.PI * 1.15;
+      return { x: 0.18 + 0.64 * t, y: 0.6 - 0.09 * Math.sin(a) + 0.05 * t };
+    };
+
+    // ───────── boucle (ne tourne que quand il se passe quelque chose) ─────────
+    let raf = 0, visible = true, prev = performance.now();
+    const LIFE = (Math.max(3 / FADE, 3.5 / AURA_FADE) + 0.3) * 1000;   // au-delà, l'encre et l'aura sont retombées
+    function frame() {
+      raf = 0;
+      const now = performance.now();
+      const dt = Math.min(1 / 30, (now - prev) / 1000); prev = now;
+      updateBurst(now);
+      if (pending) { const p = pending; pending = null; move(p.x, p.y); }
+      if (introOn) {
+        introT += dt / 1.6;
+        if (introT >= 1) { introOn = false; last = null; }
+        else { const p = introPath(introT); move(p.x, p.y, false); }
+      }
+      step(dt);
+      updateTilt(dt);
+      render();
+      const idle = now - lastInput > LIFE && !tiltMoving();
+      if (idle) {
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        reset();
+        // carrousel : la tache est refermée, on prépare la photo cachée suivante
+        if (layers.length > 1) { current = (current + 1) % layers.length; layers[current].drawn = false; if (!layers[current].draw) upload(layers[current].src); }
+        render(); return;
+      }
+      if (visible && !raf) raf = requestAnimationFrame(frame);
+    }
+    function wake() { if (visible && !raf) { prev = performance.now(); raf = requestAnimationFrame(frame); } }
+
+    new ResizeObserver(() => { size(); render(); wake(); }).observe(fig);
+    let introDone = !INTRO || reduced;
+    new IntersectionObserver(([en]) => {
+      visible = en.isIntersecting;
+      if (visible && !introDone && en.intersectionRatio > 0.5) {
+        introDone = true;
+        setTimeout(() => { if (!fig.classList.contains('touched')) { introOn = true; introT = 0; last = null; lastInput = performance.now(); wake(); } }, 500);
+      }
+      if (visible) wake();
+    }, { threshold: [0, 0.5] }).observe(fig);
+
+    render();
+    fig.classList.add('ready');
+    // si le navigateur retire le contexte WebGL (trop de contextes, pilote), on revient proprement à la photo fixe
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fig.classList.remove('ready'); visible = false; if (raf) cancelAnimationFrame(raf); raf = 0; });
+
+    // ───────── pastille de version (Casque / Capuche) : fondu vers l'autre photo ─────────
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('.lp-switch button')];
+    const cache = new Map<number, ReturnType<typeof fetchVariant>>([[0, Promise.resolve({ imTop, layers, ghostImgs })]]);
+    const get = (i: number) => { if (!cache.has(i)) cache.set(i, fetchVariant(variants[i])); return cache.get(i)!; };
+    let shown = 0, busy = false;
+    // on précharge les autres versions quand le navigateur est libre
+    (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 1500)))(() => variants.forEach((_, i) => get(i).catch(() => {})));
+    buttons.forEach((b) => b.addEventListener('click', async () => {
+      const i = Number(b.dataset.v);
+      if (i === shown || busy) return;
+      busy = true; shown = i;
+      buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      fig.classList.add('switching');
+      try {
+        const [v] = await Promise.all([get(i), new Promise((r) => setTimeout(r, 320))]);
+        imTop = v.imTop; layers = v.layers; ghostImgs = v.ghostImgs; current = 0;
+        uploadTo(tTop, imTop); layers.forEach((L) => (L.drawn = false));
+        if (!layers[0].draw) upload(layers[0].src);
+        ghosts.forEach((t) => t && gl.deleteTexture(t));
+        ghosts = ghostImgs.map((im) => (im ? imageTex(im) : null));
+        fallback.src = variants[i].top;
+        reset(); last = null; updateTilt(0); render();
+      } finally {
+        fig.classList.remove('switching'); busy = false;
+      }
+    }));
+  }
+
+
+  // ───────── lianes : au survol, des tiges partent du portrait et se répandent sur toute la page, derrière le contenu ─────────
+  const VINES = {
+    SPAWN_MS: 110,       // une nouvelle tige toutes les … ms pendant le survol
+    MAX_TIPS: 26,        // tiges en croissance en même temps
+    SPEED: 240,          // px/s
+    LIFE: [5, 8.5],       // durée de croissance d'une tige (s)
+    WIDTH: 2.2,          // épaisseur au départ (px)
+    BRANCH: .8,          // ramifications par seconde (au début de la vie)
+    LEAF: .9,            // feuilles par seconde
+    HOLD: 9,             // une tige reste … s, puis s'efface doucement
+    RETREAT: 1.8,        // à la sortie du portrait, les lianes se retirent vers lui en … s
+    MAX_SEGS: 1400,      // morceaux de tige gardés
+    FLASH_SPEED: 1500,   // clic : vitesse de l'onde de lumière le long des lianes (px/s)
+    FLASH_DECAY: 1.7,    // … puis elles s'éteignent doucement (s)
+    MAX_ALL: 70,         // tiges en croissance au total, ramifications comprises
+  };
+  const HUES = [168, 6];   // vert canard (casque), rouge (capuche)
+  function startVines(root: HTMLElement) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const fig = root.querySelector<HTMLElement>('.lp')!;
+    const cv = document.createElement('canvas');
+    cv.className = 'lp-vines'; cv.setAttribute('aria-hidden', 'true');
+    document.body.prepend(cv);
+    const ctx = cv.getContext('2d')!;
+    type Seg = { pts: number[]; w: number; t: number };   // morceau de tige : une polyligne (une dizaine de points), un seul tracé
+    type Tip = { x: number; y: number; a: number; w: number; life: number; dur: number; spin: number; gen: number; seed: number; cur: Seg | null };
+    type Leaf = { x: number; y: number; a: number; s: number; t: number };
+    let tips: Tip[] = [], segs: Seg[] = [], leaves: Leaf[] = [];
+    let hover = false, leaveAt = 0, lastSpawn = 0, raf = 0, prev = 0, hue = HUES[0];
+    let dpr = 1;
+    const resize = () => {
+      dpr = Math.min(1.25, devicePixelRatio || 1);   // traits fins : pas besoin de la pleine résolution, bien plus léger
+      cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+    };
+    resize(); addEventListener('resize', () => { resize(); wake(); });
+    addEventListener('scroll', () => { if (segs.length) wake(); }, { passive: true });
+
+    const rect = () => { const r = fig.getBoundingClientRect(); return { l: r.left + scrollX, t: r.top + scrollY, w: r.width, h: r.height }; };
+    // point du bord du portrait le plus proche de (px, py), en coordonnées de page, et la normale sortante
+    const edge = (px: number, py: number) => {
+      const r = rect(), cx = r.l + r.w / 2, cy = r.t + r.h / 2;
+      const dx = (px - cx) / (r.w / 2), dy = (py - cy) / (r.h / 2);
+      let x: number, y: number, a: number;
+      // les lianes partent vers la gauche, là où est le texte : jamais du bord droit
+      if (Math.abs(dx) > Math.abs(dy) || dx < -.35) { x = r.l; y = Math.min(r.t + r.h - 12, Math.max(r.t + 12, py)); a = Math.PI; }
+      else { y = dy > 0 ? r.t + r.h : r.t; x = Math.min(r.l + r.w - 12, Math.max(r.l + 12, px)); a = dy > 0 ? Math.PI / 2 : -Math.PI / 2; }
+      return { x, y, a };
+    };
+    const spawn = (x: number, y: number, a: number, w = VINES.WIDTH, gen = 0, dur?: number) => {
+      if (tips.length >= VINES.MAX_TIPS && gen === 0) return;
+      const [lo, hi] = VINES.LIFE;
+      tips.push({ x, y, a, w, gen, cur: null, life: 1, dur: dur ?? lo + Math.random() * (hi - lo),
+        spin: (Math.random() < .5 ? -1 : 1) * (1.6 + Math.random() * 1.6), seed: Math.random() * 100 });
+    };
+    // bruit doux pour l'errance des tiges
+    const wander = (x: number, y: number, t: number, s: number) =>
+      Math.sin(x * .0085 + t * .6 + s) + Math.sin(y * .0105 - t * .45 + s * 1.7) + .5 * Math.sin((x + y) * .02 + s * 3.1);
+
+    const grow = (dt: number, now: number) => {
+      const t = now / 1000, born: Tip[] = [], r0 = rect(), home = { x: r0.l + r0.w / 2, y: r0.t + r0.h / 2 };
+      tips = tips.filter((p) => {
+        const L = p.life;
+        // la tige erre, puis s'enroule en vrille en fin de croissance
+        // cap : loin du portrait, surtout vers la gauche
+        const ox = p.x - home.x, oy = p.y - home.y, ol = Math.hypot(ox, oy) || 1;
+        const out = Math.atan2(oy / ol + .1, ox / ol - 1.4), da = Math.atan2(Math.sin(out - p.a), Math.cos(out - p.a));
+        p.a += da * .5 * dt + wander(p.x, p.y, t, p.seed) * 1.15 * dt + (L < .35 ? p.spin * (1 - L / .35) * 2.2 * dt : 0);
+        const v = VINES.SPEED * (.65 + .35 * L) * (p.gen ? .85 : 1);
+        const nx = p.x + Math.cos(p.a) * v * dt, ny = p.y + Math.sin(p.a) * v * dt;
+        const w = Math.max(.35, p.w * Math.pow(L, .6));
+        if (!p.cur || p.cur.pts.length >= 24) {
+          p.cur = { pts: [p.x, p.y], w, t: now }; segs.push(p.cur);
+        }
+        p.cur.pts.push(nx, ny);
+        p.x = nx; p.y = ny; p.life -= dt / p.dur;
+        if (p.gen < 4 && tips.length + born.length < VINES.MAX_ALL && Math.random() < VINES.BRANCH * L * dt) {
+          born.push({ ...p, cur: null, a: p.a + (Math.random() < .5 ? -1 : 1) * (.45 + Math.random() * .5), w: w * .72, gen: p.gen + 1,
+            life: 1, dur: p.dur * (.45 + Math.random() * .3), spin: -p.spin, seed: Math.random() * 100 });
+        }
+        if (L > .2 && Math.random() < VINES.LEAF * dt) leaves.push({ x: p.x, y: p.y, a: p.a + (Math.random() < .5 ? -1 : 1) * 1.05, s: 3 + w * 2.2, t: now });
+        return p.life > 0;
+      });
+      tips.push(...born);
+      if (segs.length > VINES.MAX_SEGS) segs.splice(0, segs.length - VINES.MAX_SEGS);
+      if (leaves.length > 300) leaves.splice(0, leaves.length - 300);
+    };
+
+    // opacité d'un élément né à l'instant `t` : apparition, maintien, puis retrait vers le portrait après la sortie
+    let first = 0, latest = 0, flashAt = -1e9;
+    // éclat d'une liane au clic : l'onde part du portrait, l'allume au passage, puis elle redescend lentement
+    const glow = (x: number, y: number, t: number, now: number, hx: number, hy: number) => {
+      const since = (now - flashAt) / 1000; if (since > VINES.FLASH_DECAY * 4) return 0;
+      const lit = since - Math.max(Math.hypot(x - hx, y - hy) / VINES.FLASH_SPEED, (t - flashAt) / 1000);
+      return lit <= 0 ? 0 : Math.min(1, lit / .12) * Math.exp(-lit / VINES.FLASH_DECAY);
+    };
+    const alpha = (t: number, now: number) => {
+      let a = Math.min(1, (now - t) / 140);
+      a *= 1 - Math.min(1, Math.max(0, (now - t) / 1000 - VINES.HOLD) / 2.5);
+      if (!hover && leaveAt) {
+        const order = latest > first ? (latest - t) / (latest - first) : 0;   // 0 = la plus récente (au bout), 1 = près du portrait
+        const k = (now - leaveAt) / 1000 / VINES.RETREAT - order * .6;
+        a *= 1 - Math.min(1, Math.max(0, k / .4));
+      }
+      return a;
+    };
+
+    const draw = (now: number) => {
+      ctx.setTransform(dpr, 0, 0, dpr, -scrollX * dpr, -scrollY * dpr);
+      ctx.clearRect(scrollX, scrollY, innerWidth, innerHeight);
+      ctx.lineCap = 'round';
+      if (segs.length) { first = segs[0].t; latest = segs[segs.length - 1].t; }
+      // regroupe les segments par (épaisseur, opacité) : un seul tracé par groupe
+      const groups = new Map<number, Seg[]>();
+      const R = rect(), hx = R.l + R.w / 2, hy = R.t + R.h / 2;
+      const halos: Seg[][] = [];   // lianes allumées, regroupées par niveau d'éclat seulement
+      const top = scrollY - 40, bot = scrollY + innerHeight + 40;
+      let alive = 0;
+      for (const s of segs) {
+        const a = alpha(s.t, now); if (a <= .01) continue; alive++;
+        const y0 = s.pts[1], y1 = s.pts[s.pts.length - 1];
+        if (Math.max(y0, y1) < top - 80 || Math.min(y0, y1) > bot + 80) continue;
+        const fl = Math.round(glow(s.pts[0], s.pts[1], s.t, now, hx, hy) * 3);   // 4 niveaux d'éclat suffisent
+        const key = (Math.round(s.w * 2) * 8 + Math.round(a * 7)) * 4 + fl;
+        if (fl) { let h = halos[fl]; if (!h) halos[fl] = h = []; h.push(s); }
+        let g = groups.get(key); if (!g) groups.set(key, (g = [])); g.push(s);
+      }
+      // trait fin ; le halo large n'est dessiné que pour les lianes allumées par un clic (il coûte cher en remplissage)
+      const path = (g: Seg[]) => {
+        ctx.beginPath();
+        for (const s of g) { const q = s.pts; ctx.moveTo(q[0], q[1]); for (let i = 2; i < q.length; i += 2) ctx.lineTo(q[i], q[i + 1]); }
+      };
+      // halo : au plus 3 tracés par image, quelle que soit la quantité de lianes allumées
+      for (let lv = 1; lv < 4; lv++) {
+        const h = halos[lv]; if (!h) continue;
+        path(h); ctx.lineWidth = 4.5; ctx.strokeStyle = `hsla(${hue}, 90%, 66%, ${(lv / 3) * .22})`; ctx.stroke();
+      }
+      for (const [key, g] of groups) {
+        const f = (key % 4) / 3, k2 = Math.floor(key / 4), w = Math.max(.35, Math.floor(k2 / 8) / 2), a = (k2 % 8) / 7;
+        path(g);
+        ctx.lineWidth = w * (1 + f * .4); ctx.strokeStyle = `hsla(${hue}, ${60 + 30 * f}%, ${70 + 20 * f}%, ${a * (.6 + .4 * f)})`;
+        ctx.stroke();
+      }
+      for (const L of leaves) {
+        const a = alpha(L.t, now); if (a <= .01) continue; alive++;
+        const g = Math.min(1, (now - L.t) / 450), s = L.s * (.3 + .7 * g);
+        const cs = Math.cos(L.a) * dpr, sn = Math.sin(L.a) * dpr;
+        ctx.setTransform(cs, sn, -sn, cs, (L.x - scrollX) * dpr, (L.y - scrollY) * dpr);
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(s * .9, -s * .55, s * 2, 0); ctx.quadraticCurveTo(s * .9, s * .55, 0, 0);
+        const lf = glow(L.x, L.y, L.t, now, hx, hy);
+        ctx.fillStyle = `hsla(${hue}, ${50 + 35 * lf}%, ${60 + 20 * lf}%, ${a * (.32 + .5 * lf)})`; ctx.fill();
+        ctx.strokeStyle = `hsla(${hue}, 55%, 70%, ${a * .5})`; ctx.lineWidth = .6; ctx.stroke();
+      }
+      return alive;
+    };
+
+    function frame() {
+      raf = 0;
+      const now = performance.now(), dt = Math.min(1 / 30, (now - prev) / 1000); prev = now;
+      if (hover && now - lastSpawn > VINES.SPAWN_MS && cursor) {
+        lastSpawn = now;
+        const e = edge(cursor.x + (Math.random() - .5) * 160, cursor.y + (Math.random() - .5) * 160);
+        spawn(e.x, e.y, e.a + (Math.random() - .5) * 1.1);
+      }
+      grow(dt, now);
+      const alive = draw(now);
+      if (!alive && !tips.length) { segs = []; leaves = []; leaveAt = 0; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height); return; }
+      raf = requestAnimationFrame(frame);
+    }
+    function wake() { if (!raf) { prev = performance.now(); raf = requestAnimationFrame(frame); } }
+
+    let cursor: { x: number; y: number } | null = null;
+    fig.addEventListener('pointerenter', () => { hover = true; leaveAt = 0; wake(); });
+    fig.addEventListener('pointermove', (e) => { hover = true; leaveAt = 0; cursor = { x: e.clientX + scrollX, y: e.clientY + scrollY }; wake(); });
+    fig.addEventListener('pointerleave', () => { hover = false; leaveAt = performance.now(); tips = []; cursor = null; wake(); });
+    // clic : une couronne de tiges part de tout le tour du portrait
+    fig.addEventListener('click', () => {
+      if (fig.dataset.bursting) return;   // une couronne et un éclat par clic accepté
+      flashAt = performance.now(); wake();
+      if (tips.length > 30) return;   // pas de nouvelle couronne si la page est déjà pleine
+      const r = rect();
+      for (let i = 0; i < 12; i++) {
+        const u = i / 12, side = Math.floor(u * 4), f = (u * 4) % 1;
+        const [x, y, a] = side === 0 ? [r.l + f * r.w, r.t, -Math.PI / 2] : side === 1 ? [r.l + r.w, r.t + f * r.h, 0]
+          : side === 2 ? [r.l + r.w - f * r.w, r.t + r.h, Math.PI / 2] : [r.l, r.t + r.h - f * r.h, Math.PI];
+        spawn(x, y, a + (Math.random() - .5) * .8, VINES.WIDTH * 1.2, 0, 4 + Math.random() * 2);
+      }
+      wake();
+    });
+    root.querySelectorAll<HTMLButtonElement>('.lp-switch button').forEach((b) =>
+      b.addEventListener('click', () => { hue = HUES[Number(b.dataset.v)] ?? HUES[0]; }));
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-lp]').forEach((root) => {
+    startVines(root);
+    start(root).catch((e) => console.warn('LiquidPortrait', e));
+  });
+</script>
+
+<style>
+  :global(.lp-vines) { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
+  .lp { position: relative; margin: 0; aspect-ratio: 4 / 5; border-radius: 22px; overflow: hidden; background: var(--bg-2); border: 1px solid var(--line); touch-action: pan-y; cursor: crosshair; isolation: isolate; }
+  .lp-stage { position: absolute; inset: 0; transform: scale(1.07); transform-origin: 50% 50%; will-change: transform; }
+  .lp img, .lp canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .lp canvas { opacity: 0; transition: opacity .5s ease; }
+  .lp.ready canvas { opacity: 1; }
+  .lp .lp-stage { transition: opacity .3s ease; }
+  .lp.switching .lp-stage { opacity: 0; }
+  .lp-switch { display: flex; width: max-content; margin: 12px auto 0; padding: 3px; gap: 2px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-2); }
+  .lp-switch button {
+    font: inherit; font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; cursor: pointer;
+    padding: 5px 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); transition: background .25s ease, color .25s ease;
+  }
+  .lp-switch button[aria-pressed='true'] { background: var(--text); color: var(--bg); }
+  .lp-switch button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .lp-stage { transform: none; } }
+  .lp-hint {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); white-space: nowrap;
+    font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: #fff;
+    background: rgba(15,14,20,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    padding: 5px 12px; border-radius: 999px; transition: opacity .5s ease; pointer-events: none;
+  }
+  .lp.touched .lp-hint { opacity: 0; }
+  .lp-hint .t { display: none; }
+  @media (hover: none) { .lp-hint .m { display: none; } .lp-hint .t { display: inline; } }
+</style>
