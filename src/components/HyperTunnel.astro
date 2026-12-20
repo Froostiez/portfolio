@@ -1,10 +1,11 @@
 ---
 // Tunnel hyperspace de la page Photo (inspiré du « hyperspace tunnel » de la vidéo de référence).
 // Les photos tapissent les parois courbes d'un tunnel infini, serrées comme une mosaïque, avec une lumière
-// blanche au bout. La molette (ou le glisser sur téléphone) fait avancer ; plus on va vite, plus les photos
-// s'étirent en traînées (flou de mouvement + aberration chromatique) jusqu'à la vitesse lumière.
+// blanche au bout. La molette (ou le glisser vertical) fait avancer, le glisser horizontal fait tourner le
+// tunnel, les deux en même temps ; plus on va vite, plus les photos s'étirent en traînées (flou de
+// mouvement + aberration chromatique) jusqu'à la vitesse lumière.
 // À l'ouverture on sort de l'hyperespace : on arrive lancé, puis on ralentit.
-// Survol : la photo s'avance et sa légende s'affiche. Clic : ouverture dans la visionneuse de la page.
+// Survol : la photo s'avance et sa légende s'affiche. Clic (ou toucher) : ouverture dans la visionneuse.
 // three.js n'est chargé qu'au premier clic sur « Mode tunnel ».
 import { photos } from '../content/photos';
 import { url } from '../utils';
@@ -30,8 +31,8 @@ const list = photos.map((p, i) => ({
     <span class="t-cap"></span>
     <span class="t-speed"><b class="t-bar"><i></i></b><span class="t-c">0.00 c</span></span>
     <span class="t-hint">
-      <span data-l="fr"><span class="m">molette pour avancer · clic pour ouvrir</span><span class="t">glisse vers le haut pour avancer · touche pour ouvrir</span></span>
-      <span data-l="en"><span class="m">scroll to fly · click to open</span><span class="t">swipe up to fly · tap to open</span></span>
+      <span data-l="fr"><span class="m">molette pour avancer · glisse pour tourner · clic pour ouvrir</span><span class="t">glisse pour avancer et tourner · touche pour ouvrir</span></span>
+      <span data-l="en"><span class="m">scroll to fly · drag to turn · click to open</span><span class="t">swipe to fly and turn · tap to open</span></span>
     </span>
   </div>
 </dialog>
@@ -278,25 +279,45 @@ const list = photos.map((p, i) => ({
     streaks.frustumCulled = false;
     scene.add(streaks);
 
-    // ── contrôles : la molette et le glisser font avancer, l'élan retombe vers la croisière ──
-    let camZ = 0, speed = 0, push = 0, raf = 0, last = 0, roll = 0;
+    // ── contrôles : vertical = avancer, horizontal = tourner, en même temps ; l'élan retombe ──
+    let camZ = 0, speed = 0, push = 0, raf = 0, last = 0, roll = 0, spin = 0;
+    const SPIN_MAX = 6;          // rad / s, élan de rotation maximal après un lancer
     const mouse = { x: 0, y: 0, sx: 0, sy: 0, in: false, cx: 0, cy: 0 };
     const add = (v: number) => { push = Math.max(-40, Math.min(WARP * 1.1, push + v)); };
     dlg.addEventListener('wheel', (e) => {
       e.preventDefault();
-      const d = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-      add(Math.max(-120, Math.min(120, d)) * 0.055);
+      const k = e.deltaMode === 1 ? 33 : 1;
+      add(Math.max(-120, Math.min(120, e.deltaY * k)) * 0.055);
+      // pavé tactile ou Maj + molette : défilement horizontal = tourner
+      const dx = e.shiftKey && !e.deltaX ? e.deltaY * k : e.deltaX * k;
+      if (dx) spin = Math.max(-SPIN_MAX, Math.min(SPIN_MAX, spin + Math.max(-60, Math.min(60, dx)) * 0.02));
     }, { passive: false });
-    let drag: { y: number; x: number; moved: number; t: number } | null = null;
-    canvas.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, x: e.clientX, moved: 0, t: performance.now() }; canvas.setPointerCapture(e.pointerId); });
+    let drag: { y: number; x: number; moved: number; t: number; lt: number } | null = null;
+    canvas.addEventListener('pointerdown', (e) => {
+      // horodatage de l'événement plutôt que l'heure courante : une image lente ne fausse pas la durée du toucher
+      drag = { y: e.clientY, x: e.clientX, moved: 0, t: e.timeStamp, lt: e.timeStamp };
+      spin = 0;                  // on rattrape le tunnel au vol
+      canvas.setPointerCapture(e.pointerId);
+    });
     canvas.addEventListener('pointermove', (e) => {
       mouse.x = (e.clientX / innerWidth) * 2 - 1; mouse.y = -(e.clientY / innerHeight) * 2 + 1;
       mouse.cx = e.clientX; mouse.cy = e.clientY; mouse.in = e.pointerType === 'mouse';
       if (!drag) return;
-      const dy = drag.y - e.clientY; drag.moved += Math.abs(dy) + Math.abs(e.clientX - drag.x);
-      add(dy * (e.pointerType === 'mouse' ? 0.18 : 0.32)); drag.y = e.clientY; drag.x = e.clientX;
+      const dy = drag.y - e.clientY, dx = e.clientX - drag.x;
+      drag.moved += Math.abs(dy) + Math.abs(dx);
+      add(dy * (e.pointerType === 'mouse' ? 0.18 : 0.32));
+      // glisser à droite : le tunnel tourne dans le sens horaire (un tour = environ trois largeurs d'écran)
+      const a = (dx / Math.min(innerWidth, 900)) * 2.2;
+      roll += a;
+      const now = e.timeStamp, dts = Math.max(0.008, (now - drag.lt) / 1000);
+      spin = spin * 0.6 + Math.max(-SPIN_MAX, Math.min(SPIN_MAX, a / dts)) * 0.4;
+      drag.y = e.clientY; drag.x = e.clientX; drag.lt = now;
     });
     canvas.addEventListener('pointerleave', () => { mouse.in = false; });
+    canvas.addEventListener('pointercancel', () => { drag = null; });
+    // téléphone : sans ça, le « clic » synthétique qui suit le toucher retombe sur la visionneuse
+    // tout juste ouverte (hors de l'image) et la referme aussitôt
+    canvas.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
     const hitAt = (x: number, y: number) => {
       v2.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
@@ -309,13 +330,20 @@ const list = photos.map((p, i) => ({
     };
     canvas.addEventListener('pointerup', (e) => {
       const was = drag; drag = null;
-      if (!was || was.moved > 10 || performance.now() - was.t > 600) return;
+      if (!was) return;
+      // doigt resté immobile au moment de lever : pas d'élan de rotation
+      if (e.timeStamp - was.lt > 90) spin = 0;
+      const slop = e.pointerType === 'mouse' ? 10 : 24; // un doigt bouge toujours un peu
+      if (was.moved > slop || e.timeStamp - was.t > 600) return;
+      spin = 0;
       const h = hitAt(e.clientX, e.clientY);
       if (h && h.k != null) document.querySelector<HTMLButtonElement>(`.shot[data-i="${photos[h.k].i}"]`)?.click();
     });
     dlg.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowUp' || e.key === ' ') { e.preventDefault(); add(10); }
       if (e.key === 'ArrowDown') { e.preventDefault(); add(-8); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); spin = Math.max(-SPIN_MAX, spin - 1.2); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); spin = Math.min(SPIN_MAX, spin + 1.2); }
     });
 
     function resize() {
@@ -341,6 +369,7 @@ const list = photos.map((p, i) => ({
       mouse.sx += (mouse.x - mouse.sx) * Math.min(1, dt * 3);
       mouse.sy += (mouse.y - mouse.sy) * Math.min(1, dt * 3);
       roll += dt * (reduced ? 0 : 0.035 + w2 * 0.6) * Math.sign(speed || 1);
+      if (!drag) { roll += spin * dt; spin *= Math.pow(0.12, dt); }     // élan de rotation qui retombe
       camera.position.set(mouse.sx * R * 0.16 * (1 - w2), mouse.sy * R * 0.12 * (1 - w2), camZ);
       camera.lookAt(mouse.sx * R * 0.5, mouse.sy * R * 0.4, camZ - 40);
       camera.rotateZ(roll);
