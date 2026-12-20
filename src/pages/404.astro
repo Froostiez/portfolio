@@ -4,20 +4,27 @@ import DustCode from '../components/DustCode.astro';
 import { url } from '../utils';
 ---
 <Base title="404 · Ferdinand Lacroix" noindex bilingual>
-  <main class="page nf">
+  <main class="nf">
     <DustCode text="404" />
-    <h1><span data-l="fr">Page introuvable</span><span data-l="en">Page not found</span></h1>
-    <p class="lead" data-l="fr">Cette page n’existe pas, ou plus. Elle est partie en poussière, mais le reste du site, lui, est bien là.</p>
-    <p class="lead" data-l="en">This page doesn’t exist, or not anymore. It turned to dust, but the rest of the site is still here.</p>
-    <div class="btn-row">
-      <a class="pill solid" data-magnetic href={url('/')}><span data-l="fr">Accueil</span><span data-l="en">Home</span></a>
-      <a class="pill glass" data-magnetic href={url('/projects')}><span data-l="fr">Projets</span><span data-l="en">Projects</span></a>
-      <a class="pill glass" data-magnetic href={url('/lab')}>Lab</a>
+    <div class="page nf-text">
+      <h1><span data-l="fr">Page introuvable</span><span data-l="en">Page not found</span></h1>
+      <p class="lead" data-l="fr">Cette page n’existe pas, ou plus. Elle est partie en poussière, mais le reste du site, lui, est bien là.</p>
+      <p class="lead" data-l="en">This page doesn’t exist, or not anymore. It turned to dust, but the rest of the site is still here.</p>
+      <div class="btn-row">
+        <a class="pill solid" data-magnetic href={url('/')}><span data-l="fr">Accueil</span><span data-l="en">Home</span></a>
+        <a class="pill glass" data-magnetic href={url('/projects')}><span data-l="fr">Projets</span><span data-l="en">Projects</span></a>
+        <a class="pill glass" data-magnetic href={url('/lab')}>Lab</a>
+      </div>
     </div>
   </main>
 </Base>
 
 <style>
-  .nf { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; padding-top: 96px; padding-bottom: 56px; }
-  @media (max-width: 640px) { .nf { padding-top: 84px; } }
+  /* La poussière remplit tout l'écran sous le menu ; le texte se pose en bas, sur le fondu */
+  .nf { position: relative; min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: flex-end; }
+  .nf-text { position: relative; z-index: 1; width: 100%; padding-top: 0; padding-bottom: 36px; pointer-events: none; }
+  .nf-text a { pointer-events: auto; }
+  .nf-text h1 { font-size: clamp(28px, 3.4vw, 46px); margin-bottom: 8px; }
+  .nf-text .lead { font-size: 15px; max-width: 46ch; margin-bottom: 20px; }
+  @media (max-width: 640px) { .nf-text { padding-bottom: 32px; } }
 </style>

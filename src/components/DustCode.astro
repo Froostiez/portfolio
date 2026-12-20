@@ -3,6 +3,8 @@
 // Le curseur (ou le doigt) les balaie comme de la poussière, puis elles reviennent à leur place.
 // Inspiré de l'effet « particle disintegration » (site Igloo) de la vidéo « 10 website effects ».
 // WebGL2 + simulation sur GPU (positions et vitesses dans des textures flottantes).
+// Comme chez Igloo, la poussière est enfermée dans une capsule de verre éclairée (anneau de lumière, socle)
+// et le curseur porte une lumière : les grains et la paroi s'allument là où il passe.
 // Sans WebGL2 : un grand « 404 » en texte. prefers-reduced-motion : une seule image fixe, sans interaction.
 interface Props { text?: string }
 const { text = '404' } = Astro.props;
@@ -11,37 +13,29 @@ const { text = '404' } = Astro.props;
   <canvas class="dust-canvas" aria-hidden="true"></canvas>
   <span class="dust-fallback" aria-hidden="true">{text}</span>
 </div>
-<p class="dust-hint meta" aria-hidden="true">
-  <span class="dust-hint-mouse"><span data-l="fr">Passez la souris dans la poussière</span><span data-l="en">Run your cursor through the dust</span></span>
-  <span class="dust-hint-touch"><span data-l="fr">Glissez le doigt dans la poussière</span><span data-l="en">Swipe through the dust</span></span>
-</p>
 
 <style>
-  .dust { position: relative; width: 100%; height: clamp(220px, 44vh, 480px); margin: 0 0 8px; }
-  .dust-canvas {
-    /* Plus large que la colonne : la poussière balayée peut sortir des chiffres sans être coupée net */
-    position: absolute; top: -28px; height: calc(100% + 56px); left: 50%; width: 100vw; transform: translateX(-50%);
-    display: block; touch-action: none; opacity: 0; transition: opacity .6s ease;
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  /* Scène plein écran derrière le texte de la page (la page la place), fondue dans le fond en bas */
+  .dust {
+    position: absolute; inset: 0; overflow: hidden; isolation: isolate;
+    background: radial-gradient(120% 80% at 50% 25%, #c4c8d2, #8e95a3 60%, #6f7685);
   }
-  :global(body) { overflow-x: clip; }
+  .dust::after {
+    content: ''; position: absolute; inset: auto 0 0 0; height: 40%; pointer-events: none;
+    background: linear-gradient(180deg, rgba(15, 14, 20, 0), rgba(15, 14, 20, .72) 48%, var(--bg) 88%);
+  }
+  .dust-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; touch-action: none; opacity: 0; transition: opacity .6s ease;
+  }
   .dust.is-live .dust-canvas { opacity: 1; }
   .dust-fallback {
-    position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+    position: absolute; inset: 0 0 35% 0; display: grid; place-items: center; pointer-events: none;
     font-weight: 900; font-size: clamp(7rem, 26vw, 17rem); letter-spacing: -0.05em; line-height: 1;
-    color: transparent; background: linear-gradient(180deg, #f3eff8, #8f88a6); -webkit-background-clip: text; background-clip: text;
+    color: transparent; background: linear-gradient(180deg, #5d6472, #3a404c); -webkit-background-clip: text; background-clip: text;
     transition: opacity .6s ease;
   }
   .dust.is-live .dust-fallback { opacity: 0; }
-  .dust-hint { margin: 0 0 22px; min-height: 1.3em; opacity: 0; transition: opacity .8s ease .8s; }
-  .dust.is-live.is-interactive + .dust-hint { opacity: .8; }
-  .dust-hint-touch { display: none; }
-  @media (hover: none) and (pointer: coarse) {
-    .dust-hint-mouse { display: none; }
-    .dust-hint-touch { display: inline; }
-  }
-  @media (max-width: 640px) { .dust { height: clamp(170px, 28vh, 260px); } }
 </style>
 
 <script>
@@ -52,8 +46,8 @@ const { text = '404' } = Astro.props;
   // Simulation : ressort vers la place d'origine, balayage par le curseur, dérive en tourbillon.
   const SIM_FS = `#version 300 es
   precision highp float;
-  uniform sampler2D uPos;   // xyz position, w chaleur (1 = vient d'être balayée)
-  uniform sampler2D uVel;   // xyz vitesse, w libre
+  uniform sampler2D uPos;   // xyz position, w liberté (1 = vient d'être balayée, le ressort est mou)
+  uniform sampler2D uVel;   // xyz vitesse, w éclat (le grain attrape la lumière tant qu'il bouge vite)
   uniform sampler2D uHome;  // xyz place d'origine, w graine aléatoire
   uniform mat4 uViewProj;
   uniform vec2 uRes;        // taille du canvas en pixels
@@ -64,6 +58,7 @@ const { text = '404' } = Astro.props;
   uniform float uActive;    // 0 si le curseur est hors du canvas
   uniform float uDt;
   uniform float uTime;
+  uniform vec3 uCap;        // capsule : rayon intérieur, plancher, plafond
   layout(location = 0) out vec4 oPos;
   layout(location = 1) out vec4 oVel;
 
@@ -85,32 +80,56 @@ const { text = '404' } = Astro.props;
     vec4 V = texelFetch(uVel, ij, 0);
     vec4 H = texelFetch(uHome, ij, 0);
     vec3 pos = P.xyz, vel = V.xyz, home = H.xyz;
-    float heat = P.w, seed = H.w;
+    float heat = P.w, seed = H.w, shine = V.w;
 
-    // Balayage : les grains sous le curseur prennent sa vitesse (ils sont « emportés »)
+    // Balayage doux : le curseur pousse les grains comme un souffle, sans les arracher d'un coup
     vec4 clip = uViewProj * vec4(pos, 1.0);
     vec2 scr = (clip.xy / clip.w * 0.5 + 0.5) * uRes;
     float d = segDist(scr, uMouseA, uMouseB);
-    float f = uActive * (1.0 - smoothstep(uRadius * 0.25, uRadius, d));
+    float f = uActive * (1.0 - smoothstep(uRadius * 0.1, uRadius * 1.25, d));
+    f *= f;
     if (f > 0.0) {
       float speed = length(uMouseVel);
       vec3 jitter = (vec3(fract(seed * 91.7), fract(seed * 47.3), fract(seed * 13.1)) - 0.5);
-      vec3 target = uMouseVel * (0.9 + 0.6 * fract(seed * 7.7)) + jitter * (0.35 + speed * 0.35);
-      vel = mix(vel, target, f * 0.5);
-      heat = max(heat, f * clamp(speed * 0.8 + 0.25, 0.0, 1.0));
+      vec3 target = uMouseVel * (0.5 + 0.7 * fract(seed * 7.7)) + jitter * (0.7 + speed * 0.6);
+      vel = mix(vel, target, f * 0.3);
+      heat = max(heat, f * clamp(speed * 0.5 + 0.35, 0.0, 1.0));
     }
 
-    // Retour : ressort plus mou tant que le grain est « chaud », pour qu'il flotte avant de se reposer
-    float k = mix(9.0, 1.6, heat);
+    // Retour lent, comme de la fumée qui se repose : ressort mou et remous tant que le grain est libre
+    // Grains libres : grands remous lents (deux échelles) et tourbillon autour de l'axe, comme une fumée ample
+    float k = mix(7.0, 0.45, heat);
     vec3 acc = (home - pos) * k;
-    acc += flow(pos * 1.3 + seed, uTime) * (0.25 + 2.2 * heat);
+    acc += flow(pos * 0.7 + seed * 0.3, uTime * 0.6) * (0.1 + 2.6 * heat);
+    acc += flow(pos * 2.6 + seed, uTime * 1.3) * 1.2 * heat * heat;
+    vec3 off = pos - home;
+    acc += vec3(-off.z, 0.25 * sin(uTime * 0.7 + seed * 6.0), off.x) * 1.6 * heat;
     vel += acc * uDt;
-    vel *= exp(-mix(4.2, 1.6, heat) * uDt);
+    vel *= exp(-mix(3.8, 0.75, heat) * uDt);
     pos += vel * uDt;
-    heat = max(heat - uDt * 0.45, 0.0);
+
+    // La capsule retient la poussière : le verre, le socle et le haut de la capsule l'arrêtent
+    float rr = length(pos.xz);
+    if (rr > uCap.x) {
+      vec2 nrm = pos.xz / rr;
+      pos.xz = nrm * uCap.x;
+      float vn = dot(vel.xz, nrm);
+      if (vn > 0.0) vel.xz -= nrm * vn;          // arrêtée net par le verre, elle s'étale contre lui
+      shine = max(shine, 0.85);                  // et s'y allume : la face de la capsule apparaît en nappe de lumière
+      heat = max(heat, 0.6);
+    }
+    if (pos.y < uCap.y) { pos.y = uCap.y; if (vel.y < 0.0) vel.y *= -0.35; }
+    if (pos.y > uCap.z) { pos.y = uCap.z; if (vel.y > 0.0) vel.y *= -0.35; }
+    // En revenant, chaque grain se rallume un instant, à un moment propre à lui, comme s'il était refrappé
+    float h0 = heat;
+    heat = max(heat - uDt * 0.24, 0.0);
+    float th1 = 0.12 + 0.3 * fract(seed * 3.31), th2 = 0.04 + 0.06 * fract(seed * 5.17);
+    if ((h0 > th1 && heat <= th1) || (h0 > th2 && heat <= th2)) shine = max(shine, 0.75 + 0.25 * fract(seed * 9.3));
+    // Éclat : suit la vitesse du grain, s'éteint vite quand il ralentit (il redevient gris en flottant)
+    shine = max(shine * exp(-uDt * 3.5), clamp((length(vel) - 0.25) * 0.55, 0.0, 1.0));
 
     oPos = vec4(pos, heat);
-    oVel = vec4(vel, 0.0);
+    oVel = vec4(vel, shine);
   }`;
 
   const DRAW_VS = `#version 300 es
@@ -118,12 +137,19 @@ const { text = '404' } = Astro.props;
   uniform sampler2D uPos;
   uniform sampler2D uHome;
   uniform sampler2D uNormal;
+  uniform sampler2D uVelD;
   uniform mat4 uViewProj;
   uniform vec3 uCam;
   uniform float uSize;      // taille d'un grain en unités du monde, convertie en pixels
   uniform float uPxPerUnit; // pixels par unité du monde à distance 1
   uniform int uTexW;
+  uniform vec3 uCursor;     // lumière du curseur, dans le monde
+  uniform float uGlow;      // intensité de cette lumière (0 au repos)
+  uniform int uGlowPass;    // 1 : voile lumineux des grains balayés, dessiné en additif
+  uniform float uTimeD;
+  out float vVeil;
   out vec3 vNormal;
+  out float vNear;
   out float vHeat;
   out float vDepth;
   out float vSeed;
@@ -132,13 +158,24 @@ const { text = '404' } = Astro.props;
     vec4 P = texelFetch(uPos, ij, 0);
     vec4 H = texelFetch(uHome, ij, 0);
     vNormal = texelFetch(uNormal, ij, 0).xyz;
-    vHeat = P.w;
+    vHeat = texelFetch(uVelD, ij, 0).w;   // éclat, pas la liberté : le grain redevient gris dès qu'il ralentit
     vSeed = H.w;
     vDepth = H.z;
     gl_Position = uViewProj * vec4(P.xyz, 1.0);
     float dist = max(length(P.xyz - uCam), 0.1);
     float s = uSize * (0.75 + 0.5 * fract(H.w * 31.0)) * (1.0 - 0.35 * P.w);
     gl_PointSize = max(s * uPxPerUnit / dist, 1.0);
+    vec3 dc = P.xyz - uCursor;
+    vNear = uGlow * exp(-dot(dc, dc) * 1.6);
+    if (uGlowPass == 1) {
+      // Voile : chaque grain dérangé devient une grande tache de lumière très douce ; ensemble elles forment
+      // une brume lumineuse qui ondule (scintillement lent propre à chaque grain) puis s'éteint en douceur.
+      float e = max(vHeat, P.w * 0.6);
+      e *= 0.7 + 0.3 * sin(uTimeD * 3.0 + H.w * 40.0) * sin(uTimeD * 1.7 + H.w * 23.0 + P.y * 2.0);
+      vVeil = e;
+      if (e < 0.03) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; return; }
+      gl_PointSize = min(gl_PointSize * 6.0, 70.0);
+    }
   }`;
 
   const DRAW_FS = `#version 300 es
@@ -147,25 +184,292 @@ const { text = '404' } = Astro.props;
   in float vHeat;
   in float vDepth;
   in float vSeed;
+  in float vNear;
+  in float vVeil;
   uniform vec3 uLight;
+  uniform highp int uGlowPass;
   out vec4 outColor;
   void main() {
     vec2 c = gl_PointCoord * 2.0 - 1.0;
     float r2 = dot(c, c);
     if (r2 > 1.0) discard;
+    if (uGlowPass == 1) {
+      float g = exp(-r2 * 2.6) * (1.0 - r2) * vVeil * 0.0075;
+      outColor = vec4(vec3(0.88, 0.92, 1.0) * g, 0.0);
+      return;
+    }
     // Petite sphère éclairée : chaque grain a son relief
     vec3 sn = normalize(vNormal * 2.4 + vec3(c.x, -c.y, sqrt(1.0 - r2)));
     float lam = max(dot(sn, uLight), 0.0);
     float rim = pow(1.0 - max(sn.z, 0.0), 2.0);
-    vec3 stone = vec3(0.47, 0.45, 0.56);
-    vec3 lit = vec3(0.86, 0.84, 0.93);
+    vec3 stone = vec3(0.4, 0.42, 0.48);
+    vec3 lit = vec3(0.78, 0.8, 0.86);
     float ao = 0.6 + 0.4 * smoothstep(-0.35, 0.3, vDepth);
-    vec3 col = mix(stone * 0.22, lit, pow(lam, 1.3)) * ao + rim * vec3(0.12, 0.11, 0.2);
+    // Lumière principale en haut à droite : faces éclairées claires, côté gauche et dessous dans l'ombre
+    vec3 col = mix(stone * 0.38, lit * 1.05, pow(lam, 1.15)) * ao + rim * vec3(0.12, 0.13, 0.16);
     col *= 0.9 + 0.2 * fract(vSeed * 57.0);
     // Grains balayés : poussière lumineuse, légèrement teintée lavande
-    vec3 glow = mix(vec3(0.82, 0.76, 1.0), vec3(1.0), 0.6 + 0.4 * fract(vSeed * 13.0));
-    col = mix(col, glow * (0.9 + 0.5 * lam), smoothstep(0.02, 0.5, vHeat));
+    vec3 glow = mix(vec3(0.86, 0.9, 1.0), vec3(1.0), 0.6 + 0.4 * fract(vSeed * 13.0));
+    col = mix(col, glow * (0.84 + 0.25 * lam), smoothstep(0.05, 0.8, vHeat) * 0.85);
+    // Lumière du curseur : les grains autour s'allument, même sans être balayés
+    col += vNear * vec3(0.8, 0.84, 0.95) * (0.12 + 0.3 * lam);
     outColor = vec4(col, 1.0);
+  }`;
+
+  // Scène façon Igloo, calculée par lancer de rayons sur tout le canvas : on est dans une salle ronde en verre
+  // dépoli, claire et brumeuse, avec un anneau de lumière au plafond et un grand socle pâle au sol.
+  // Le verre qui retient la poussière autour du « 404 » est invisible : seule la poussière le révèle.
+  // Au-dessus de la caméra, une couronne de lumière (comme la lampe d'Igloo) dont on voit l'arc du fond.
+  const CAP_VS = `#version 300 es
+  in vec2 aPos;
+  out vec2 vNdc;
+  void main() { vNdc = aPos; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+  const CAP_FS = `#version 300 es
+  precision highp float;
+  in vec2 vNdc;
+  uniform vec3 uEye, uRight, uUp, uFwd;
+  uniform vec3 uTan;        // tan(fov/2) * aspect, tan(fov/2), décalage vertical de l'image
+  uniform vec4 uCap;        // rayon du verre, dessus du socle, haut du verre, rayon du socle
+  uniform vec3 uRoom;       // rayon de la salle, sol, plafond
+  uniform vec2 uRing;       // rayon et hauteur de la couronne de lumière
+  uniform vec3 uCursor;
+  uniform float uGlow;
+  uniform float uTime;
+  uniform int uFront;
+  out vec4 outColor;
+
+  const vec3 LIGHT = vec3(0.96, 0.98, 1.0);
+  float band(float x, float w) { return exp(-x * x / (w * w)); }
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  float fbm(vec2 p) {
+    float a = 0.5, s = 0.0;
+    for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+    return s;
+  }
+  // Grains posés sur le béton : un point par cellule, taille et éclat au hasard
+  float speck(vec2 p, float sc, out float lum) {
+    vec2 c = floor(p * sc), f = fract(p * sc);
+    vec2 o = vec2(hash(c + 3.1), hash(c + 8.7)) * 0.6 + 0.2;
+    float rad = 0.12 + 0.22 * hash(c + 5.5);
+    lum = hash(c + 1.9);
+    return smoothstep(rad, rad * 0.35, length(f - o));
+  }
+  vec3 cursorLight(vec3 p, float k) {
+    vec3 d = p - uCursor;
+    return uGlow * exp(-dot(d, d) * k) * vec3(0.9, 0.93, 1.0);
+  }
+  vec2 cyl(vec3 ro, vec3 rd, float r) {
+    float a = dot(rd.xz, rd.xz), b = dot(ro.xz, rd.xz), c = dot(ro.xz, ro.xz) - r * r;
+    float d = b * b - a * c;
+    if (d <= 0.0) return vec2(-1.0);
+    d = sqrt(d);
+    return vec2((-b - d) / a, (-b + d) / a);
+  }
+
+  // Couronne lumineuse : distance du rayon au cercle, cœur net et halo large (comme une lampe surexposée)
+  vec3 ring(vec3 ro, vec3 rd, float r, float y, float k) {
+    if (abs(rd.y) < 1e-4) return vec3(0.0);
+    float t = (y - ro.y) / rd.y;
+    if (t <= 0.0) return vec3(0.0);
+    vec3 q = ro + rd * t;
+    float d = abs(length(q.xz) - r) / max(t, 1.0);
+    return LIGHT * k * (exp(-d * d / 0.00005) * 1.2 + exp(-d * d / 0.0012) * 0.5 + exp(-d / 0.07) * 0.22);
+  }
+
+  // Effets d'objectif, derrière la capsule : une chaîne de reflets internes flous (hexagones et ronds qui se
+  // chevauchent, bords irisés), comme quand la lumière entre dans une caméra. Discrets, ils glissent avec la vue.
+  float hexd(vec2 q) {
+    q = abs(q);
+    return max(q.x * 0.866 + q.y * 0.5, q.y);
+  }
+  float octd(vec2 q) {
+    q = abs(q);
+    return max(max(q.x, q.y), (q.x + q.y) * 0.7071);
+  }
+  vec3 ghosts(vec2 ndc) {
+    float asp = uTan.x / uTan.y;
+    vec2 a = vec2(ndc.x * asp, ndc.y);
+    float slide = atan(uFwd.x, -uFwd.z) * 2.2;
+    vec3 c = vec3(0.0);
+    // Positions irrégulières : des écarts tirés au hasard (souvent petits, parfois grands), donc des grappes
+    // qui se chevauchent et des trous ; tailles, formes, angles et intensités tous différents.
+    float x = -1.15 * asp;
+    for (int i = 0; i < 14; i++) {
+      float fi = float(i);
+      float h1 = hash(vec2(fi, 2.7)), h2 = hash(vec2(fi, 6.1)), h3 = hash(vec2(fi, 9.3)), h4 = hash(vec2(fi, 4.4));
+      x += 0.04 + pow(h1, 3.0) * 0.75;
+      float px = x + slide * (0.5 + 0.7 * h2) + 0.05 * sin(uTime * (0.07 + 0.1 * h3) + fi * 1.7);
+      vec2 g = vec2(px, 0.3 + (h3 - 0.5) * 0.12 - px * 0.04);
+      float rad = 0.02 + pow(h2, 1.6) * 0.16;
+      float ang = h4 * 3.1416;
+      vec2 q = (a - g) * mat2(cos(ang), sin(ang), -sin(ang), cos(ang));
+      q.x /= 1.0 + 0.5 * h1;                        // certains un peu étirés
+      float d = h3 < 0.35 ? hexd(q) : (h3 < 0.6 ? octd(q) : length(q));
+      float soft = rad * (0.15 + 0.5 * h4);         // bords nets ou très flous selon le reflet
+      float disc = smoothstep(rad + soft, rad - soft, d);
+      float edge = band(d - rad, soft * 0.5 + 0.004);
+      vec3 tint = mix(vec3(0.82, 0.86, 1.0), vec3(1.0, 0.87, 0.94), h2);
+      vec3 fringe = mix(vec3(1.0, 0.72, 0.85), vec3(0.68, 0.85, 1.0), smoothstep(-rad, rad, q.x + q.y));
+      float k = (0.03 + 0.08 * pow(hash(vec2(fi, 7.7)), 2.0)) * (0.07 / (rad + 0.035));
+      if (hash(vec2(fi, 1.3)) < 0.2) k = 0.0;       // quelques trous
+      c += (tint * disc * (0.7 + 0.3 * smoothstep(0.0, rad, d)) + fringe * edge * 0.5) * k;
+    }
+    c += vec3(0.9, 0.92, 1.0) * band(a.y - 0.3 + a.x * 0.04, 0.03) * band(a.x - slide - 0.3, 1.2) * 0.025;
+    return c;
+  }
+
+  void main() {
+    vec3 ro = uEye;
+    vec3 rd = normalize(uFwd + vNdc.x * uTan.x * uRight + (vNdc.y - uTan.z) * uTan.y * uUp);
+    vec2 uv = vNdc * 0.5 + 0.5;
+    float dither = (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+    float pulse = 1.0 + 0.45 * uGlow;
+
+    if (uFront == 1) {
+      // Verre : pas de contour, seulement des reflets. La couronne du plafond s'y reflète selon l'angle,
+      // et un voile de lumière passe lentement de temps en temps : c'est ce qui donne le volume de la capsule.
+      vec3 col = vec3(0.0); float a = 0.0;
+      vec2 tc = cyl(ro, rd, uCap.x);
+      vec3 p0 = ro + rd * tc.x;
+      if (tc.x > 0.0 && p0.y > uCap.y && p0.y < uCap.z) {
+        vec3 n = vec3(p0.x, 0.0, p0.z) / uCap.x;
+        float th = atan(p0.z, p0.x);
+        float v0 = (p0.y - uCap.y) / (uCap.z - uCap.y);
+        // Le verre n'est pas parfait : sa surface ondule lentement, les reflets glissent et se tordent
+        float w1 = sin(p0.y * 3.1 + th * 2.0 + uTime * 0.55) + 0.6 * sin(p0.y * 5.3 - th * 3.0 - uTime * 0.37);
+        float w2 = sin(th * 4.0 + p0.y * 1.3 - uTime * 0.42) + 0.5 * sin(th * 7.0 + uTime * 0.29);
+        vec3 tg = vec3(-n.z, 0.0, n.x);
+        vec3 nw = normalize(n + tg * w2 * 0.035 + vec3(0.0, 1.0, 0.0) * w1 * 0.03);
+        float ndv = clamp(dot(nw, -rd), 0.0, 1.0);
+        float fres = 0.05 + 0.95 * pow(1.0 - ndv, 4.0);
+        vec3 rr = reflect(rd, nw);
+        vec3 refl = ring(p0, rr, uRing.x, uRing.y, 1.0) + ring(p0, rr, uRing.x * 1.35, uRing.y + 0.5, 0.45);
+        // Reflets du grand anneau lumineux du sol et de l'horizon clair de la salle : bandes courbes près du socle
+        refl += ring(p0, rr, uRoom.x * 0.55, uRoom.y + 0.02, 0.9);
+        float hz = band(rr.y + 0.02 + 0.02 * w1, 0.035) * 0.55 + band(rr.y - 0.06 + 0.015 * w2, 0.02) * 0.3;
+        hz *= 0.35 + 0.65 * smoothstep(-0.3, 0.9, sin(th * 3.0 + w2 * 1.5 + uTime * 0.2));
+        refl += LIGHT * hz;
+        // Reflet de toute la salle sur la face : grandes taches claires et bandes douces, déformées par l'ondulation,
+        // qui couvrent toute la capsule et glissent quand la caméra tourne
+        float az = atan(rr.z, rr.x);
+        float env = 0.0;
+        env += smoothstep(0.2, 1.0, sin(az * 3.0 + w2 * 0.9 + uTime * 0.05)) * 0.5;
+        env += smoothstep(0.5, 1.0, sin(az * 7.0 - w1 * 1.2 + 1.3)) * 0.35;
+        env += band(rr.y - 0.18 + 0.05 * w1, 0.07) * 0.35 + band(rr.y + 0.22 + 0.05 * w2, 0.09) * 0.45;
+        env *= 0.6 + 0.4 * sin(p0.y * 1.9 + w1 * 1.4 + uTime * 0.31);
+        float low = mix(1.6, 0.7, smoothstep(0.0, 0.6, v0));
+        refl += LIGHT * env * 0.26 * low;
+        float v = (p0.y - uCap.y) / (uCap.z - uCap.y);
+        float s = dot(n, uRight);
+        float wave = 0.5 + 0.5 * sin(uTime * 0.31 + 1.7) * sin(uTime * 0.17);
+        float sheen = band(s - 0.75 * sin(uTime * 0.11), 0.22) * smoothstep(0.35, 1.0, wave) * 0.07;
+        // Trait vertical sur le bord du verre (là où on le voit par la tranche), qui scintille par endroits
+        float edge = smoothstep(0.9, 0.985, abs(s)) * smoothstep(0.2, 0.9, sin(p0.y * 26.0 + uTime * 1.3 + w1 * 2.0))
+                   * (0.3 + 0.7 * smoothstep(-0.2, 0.8, sin(p0.y * 1.7 - uTime * 0.23 + s * 3.0)));
+        float fadeV = smoothstep(0.0, 0.04, v) * smoothstep(1.0, 0.72, v);
+        float cur = uGlow * band(length(p0.xy - uCursor.xy), 0.9);
+        float kr = fres * 1.2 + 0.3;
+        col = (refl * kr + LIGHT * (sheen + edge * (0.06 + 0.2 * cur))) * fadeV;
+        a = clamp((sheen + edge * 0.04) * fadeV + dot(refl, vec3(0.33)) * kr * 0.7 * fadeV, 0.0, 0.5);
+      }
+      float mist = smoothstep(0.45, 0.0, uv.y) * 0.08;
+      col += vec3(0.7, 0.73, 0.8) * mist; a += mist;
+      outColor = vec4(col, clamp(a, 0.0, 1.0));
+      return;
+    }
+
+    float R = uRoom.x, yF = uRoom.y, yT = uRoom.z, yP = uCap.y, rP = uCap.w;
+    float best = cyl(ro, rd, R).y; int hit = 0;
+    if (rd.y > 1e-4) { float t = (yT - ro.y) / rd.y; if (t < best) { best = t; hit = 1; } }
+    if (rd.y < -1e-4) {
+      float t = (yF - ro.y) / rd.y; if (t < best) { best = t; hit = 2; }
+      t = (yP - ro.y) / rd.y; vec3 q = ro + rd * t;
+      if (t > 0.0 && length(q.xz) < rP && t < best) { best = t; hit = 3; }
+    }
+    vec2 ps = cyl(ro, rd, rP);
+    if (ps.x > 0.0) { vec3 q = ro + rd * ps.x; if (q.y > yF && q.y < yP && ps.x < best) { best = ps.x; hit = 4; } }
+    vec3 p = ro + rd * best;
+    vec3 col;
+    if (hit == 0) {
+      // Paroi : verre dépoli gris bleuté, plus clair en haut, bandes horizontales floues comme chez Igloo
+      float v = clamp((p.y - yF) / (yT - yF), 0.0, 1.0);
+      col = mix(vec3(0.52, 0.56, 0.63), vec3(0.78, 0.8, 0.86), smoothstep(0.0, 0.9, v));
+      float th = atan(p.z, p.x);
+      col += 0.012 * smoothstep(0.7, 1.0, sin(th * 16.0));
+      col += 0.03 * band(v - 0.55, 0.05) * (0.6 + 0.4 * sin(th * 5.0 + 1.0));
+      col -= 0.025 * band(v - 0.62, 0.03);
+      col += 0.015 * sin(th * 2.0 + p.y * 0.8 + uTime * 0.12);
+      // Lumières floues derrière le verre dépoli, comme hors mise au point : barres horizontales qui respirent
+      float cell = floor(th * 9.0 / 3.14159);
+      for (int i = -1; i <= 1; i++) {
+        float c = cell + float(i);
+        float h = hash(vec2(c, 3.7));
+        if (h < 0.35) continue;
+        float cx = (c + 0.5 + (hash(vec2(c, 9.1)) - 0.5) * 0.5) * 3.14159 / 9.0;
+        float vy = 0.42 + 0.14 * hash(vec2(c, 5.3));
+        float dx = (th - cx) * 9.0 / 3.14159;
+        float bar = band(dx, 0.3 + 0.12 * h) * band(v - vy, 0.03 + 0.015 * h);
+        float breathe = 0.65 + 0.35 * sin(uTime * (0.25 + 0.3 * h) + h * 20.0);
+        col += LIGHT * bar * (0.16 + 0.14 * h) * breathe;
+        col += LIGHT * band(dx * 0.25, 0.5) * band(v - vy, 0.008) * 0.06 * breathe;   // fine traînée
+      }
+      col += LIGHT * exp(-(yT - p.y) * 1.2) * 0.14 * pulse;
+    } else if (hit == 1) {
+      float r = length(p.xz) / R;
+      col = vec3(0.74, 0.76, 0.82) + 0.04 * r;
+      col += LIGHT * (band(r - 0.62, 0.1) * 0.25 + band(r - 0.62, 0.025) * 0.3) * pulse;
+    } else if (hit == 2) {
+      float r = length(p.xz);
+      col = mix(vec3(0.46, 0.5, 0.57), vec3(0.58, 0.62, 0.69), smoothstep(rP, R, r));
+      col *= 1.0 - 0.22 * band(r - rP, 0.5);
+      // Grand tour de lumière faible autour du socle, en anneaux larges et doux
+      float rl = r - rP;
+      col += LIGHT * (band(rl - 1.2, 0.5) * 0.06 + band(rl - 1.25, 0.06) * 0.05 + band(rl - 3.0, 1.2) * 0.04);
+      col += 0.03 * (hash(floor(p.xz * 40.0)) - 0.5);
+    } else if (hit == 3) {
+      // Dessus du socle : pâle, un cercle gravé, liseré lumineux doux
+      float r = length(p.xz) / rP;
+      col = mix(vec3(0.62, 0.65, 0.72), vec3(0.55, 0.58, 0.65), r * r);
+      // Béton coulé : nuages sombres et clairs, grain de sable, petits cailloux qui accrochent la lumière.
+      // Plus on regarde loin, plus le grain se fond (pas de scintillement).
+      float far = clamp(2.4 - best * 0.07, 0.0, 1.0);
+      float m = fbm(p.xz * 0.9 + 3.0);
+      float m2 = fbm(p.xz * 3.5 - 1.7);
+      col *= 0.82 + 0.36 * m + 0.14 * (m2 - 0.5);
+      float l1, l2;
+      float g1 = speck(p.xz, 38.0, l1);
+      float g2 = speck(p.xz + 0.37, 85.0, l2);
+      col += (vec3(0.2) * (l1 - 0.4) * g1 + vec3(0.14) * (l2 - 0.45) * g2) * far;
+      col += 0.04 * (hash(floor(p.xz * 160.0)) - 0.5) * far;
+      // Poli léger : la couronne et la salle se reflètent dans le dessus, brouillées par la matière
+      vec3 rf = reflect(rd, normalize(vec3((m2 - 0.5) * 0.08, 1.0, (m - 0.5) * 0.08)));
+      float fr = 0.03 + 0.5 * pow(1.0 - clamp(-rd.y, 0.0, 1.0), 5.0);
+      col += (ring(p, rf, uRing.x, uRing.y, 0.5) + LIGHT * band(rf.y - 0.06, 0.08) * 0.25) * fr;
+      col += LIGHT * step(0.88, l1) * g1 * 0.2 * far * (0.6 + 0.4 * sin(uTime * 0.8 + l1 * 40.0));
+      col -= 0.06 * band(r - 0.42, 0.005);
+      col += LIGHT * 0.06 * band(r - 0.425, 0.01);
+      col += LIGHT * (band(r - 0.985, 0.015) * 0.35 + band(r - 0.97, 0.05) * 0.1);
+      col *= 1.0 - 0.1 * band(length(p.xz), 1.6);          // ombre douce sous le mot
+    } else {
+      float v = (p.y - yF) / (yP - yF);
+      // Tranche du socle épaisse et claire, bleutée, comme chez Igloo
+      col = mix(vec3(0.5, 0.54, 0.62), vec3(0.68, 0.71, 0.78), v);
+      col += LIGHT * band(1.0 - v, 0.12) * 0.25;
+      col += 0.02 * (hash(floor(vec2(atan(p.z, p.x) * 200.0, p.y * 60.0))) - 0.5);
+    }
+    col += cursorLight(p, 0.22) * 0.12;
+    col = mix(col, vec3(0.7, 0.73, 0.8), 1.0 - exp(-best * 0.03));
+    col += ring(ro, rd, uRing.x, uRing.y, pulse) + ring(ro, rd, uRing.x * 1.35, uRing.y + 0.5, 0.45 * pulse);
+    // Anneau lumineux au sol, loin derrière : la grande ligne claire qui traverse la salle à hauteur du socle
+    if (hit == 0 || hit == 2) col += ring(ro, rd, R * 0.55, yF + 0.02, 0.5);
+    col += ghosts(vNdc) * (1.0 + 0.4 * uGlow);
+    outColor = vec4(min(col, vec3(1.0)) + dither, 1.0);
   }`;
 
   type Mat4 = Float32Array;
@@ -194,7 +498,7 @@ const { text = '404' } = Astro.props;
 
   // Échantillonne le texte en volume : un « coussin » arrondi, plus épais au cœur des chiffres.
   function buildGlyphs(text: string, count: number) {
-    const W = 900, Hh = 380;
+    const W = 900, Hh = 520, STRETCH = 1.4; // chiffres étirés en hauteur
     const cv = document.createElement('canvas'); cv.width = W; cv.height = Hh;
     const g = cv.getContext('2d', { willReadFrequently: true })!;
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -203,7 +507,9 @@ const { text = '404' } = Astro.props;
     g.font = font(size);
     const m = g.measureText(text).width;
     if (m > W * 0.92) { size *= (W * 0.92) / m; g.font = font(size); }
-    g.fillText(text, W / 2, Hh / 2 + size * 0.04);
+    g.setTransform(1, 0, 0, STRETCH, 0, 0);
+    g.fillText(text, W / 2, Hh / 2 / STRETCH + size * 0.04);
+    g.setTransform(1, 0, 0, 1, 0, 0);
     const px = g.getImageData(0, 0, W, Hh).data;
 
     // Distance au bord (chanfrein 3-4, deux passes)
@@ -226,7 +532,7 @@ const { text = '404' } = Astro.props;
     // Volume : chiffres extrudés (flancs droits) avec un chanfrein arrondi sur les arêtes avant et arrière
     const scale = 3.4 / Math.max(maxX - minX, 1);   // largeur du mot : 3,4 unités
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-    const E = 0.26;                                 // demi-épaisseur des flancs droits
+    const E = 0.32;                                 // demi-épaisseur des flancs droits
     const bevelPx = Math.min(Math.max(dMax * 0.55, 2), 0.07 / scale);
     const B = bevelPx * scale;                      // rayon du chanfrein
     const prof = (i: number) => { const t = Math.min(dist[i] / bevelPx, 1); return Math.sqrt(1 - (1 - t) * (1 - t)); };
@@ -297,8 +603,13 @@ const { text = '404' } = Astro.props;
     const COUNT = TEX * TEX;
     const glyphs = buildGlyphs(text, COUNT);
 
-    let simProg: WebGLProgram, drawProg: WebGLProgram;
-    try { simProg = compile(gl, SIM_VS, SIM_FS); drawProg = compile(gl, DRAW_VS, DRAW_FS); } catch (e) { console.warn('[dust]', e); return; }
+    let simProg: WebGLProgram, drawProg: WebGLProgram, capProg: WebGLProgram;
+    try { simProg = compile(gl, SIM_VS, SIM_FS); drawProg = compile(gl, DRAW_VS, DRAW_FS); capProg = compile(gl, CAP_VS, CAP_FS); } catch (e) { console.warn('[dust]', e); return; }
+
+    // Capsule juste plus large que le mot (la poussière s'arrête net sur le verre), posée sur un socle
+    const half = glyphs.height / 2;
+    const cap = { R: 2.05, yP: -half - 0.12, yC: half + 1.5, rP: 3.6, yF: -half - 0.5, roomR: 12, roomT: 5, ringR: 9, ringY: 4 };
+    const capMid = 0.12;
 
     const makeTex = (data: Float32Array | null) => {
       const t = gl.createTexture()!;
@@ -311,18 +622,18 @@ const { text = '404' } = Astro.props;
       return t;
     };
 
-    // Départ : nuage de poussière qui se rassemble (ou directement en place si mouvement réduit)
+    // Départ : la poussière monte du socle et se rassemble (ou directement en place si mouvement réduit)
     const start = new Float32Array(COUNT * 4), vel0 = new Float32Array(COUNT * 4);
     for (let n = 0; n < COUNT; n++) {
       const h = glyphs.home;
       if (reduced) { start.set([h[n * 4], h[n * 4 + 1], h[n * 4 + 2], 0], n * 4); continue; }
-      // Les grains arrivent portés par un souffle venu de la droite, les plus lointains en dernier
+      // Chaque grain part du socle, sous sa place, les plus hauts en dernier : le mot se remplit de bas en haut
       const lag = Math.random();
-      start[n * 4] = h[n * 4] + 0.6 + lag * 2.6;
-      start[n * 4 + 1] = h[n * 4 + 1] + (Math.random() - 0.5) * 0.9 * lag + 0.25 * Math.sin(h[n * 4] * 2.0);
-      start[n * 4 + 2] = h[n * 4 + 2] + (Math.random() - 0.5) * 1.6 * lag;
-      start[n * 4 + 3] = 0.2 + 0.4 * lag;
-      vel0[n * 4] = -1.5 - lag * 2.5;
+      start[n * 4] = h[n * 4] * (0.7 + 0.3 * lag) + (Math.random() - 0.5) * 0.3;
+      start[n * 4 + 1] = cap.yP + 0.03 + Math.random() * 0.12;
+      start[n * 4 + 2] = h[n * 4 + 2] + (Math.random() - 0.5) * 1.4;
+      start[n * 4 + 3] = 0.15 + 0.3 * lag;
+      vel0[n * 4 + 1] = 0.4 + lag * 1.6;
     }
     const homeTex = makeTex(glyphs.home), normalTex = makeTex(glyphs.normal);
     const pos = [makeTex(start), makeTex(null)], vel = [makeTex(vel0), makeTex(null)];
@@ -347,25 +658,43 @@ const { text = '404' } = Astro.props;
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const drawVao = gl.createVertexArray()!;
+    const capVao = gl.createVertexArray()!;
+    gl.bindVertexArray(capVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    const capLoc = gl.getAttribLocation(capProg, 'aPos');
+    gl.enableVertexAttribArray(capLoc);
+    gl.vertexAttribPointer(capLoc, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
 
     const U = (p: WebGLProgram, names: string[]) => Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)]));
-    const su = U(simProg, ['uPos', 'uVel', 'uHome', 'uViewProj', 'uRes', 'uMouseA', 'uMouseB', 'uMouseVel', 'uRadius', 'uActive', 'uDt', 'uTime']);
-    const du = U(drawProg, ['uPos', 'uHome', 'uNormal', 'uViewProj', 'uCam', 'uSize', 'uPxPerUnit', 'uTexW', 'uLight']);
+    const su = U(simProg, ['uPos', 'uVel', 'uHome', 'uViewProj', 'uRes', 'uMouseA', 'uMouseB', 'uMouseVel', 'uRadius', 'uActive', 'uDt', 'uTime', 'uCap']);
+    const du = U(drawProg, ['uTimeD', 'uPos', 'uHome', 'uNormal', 'uVelD', 'uViewProj', 'uCam', 'uSize', 'uPxPerUnit', 'uTexW', 'uLight', 'uCursor', 'uGlow', 'uGlowPass']);
+    const cu = U(capProg, ['uEye', 'uRight', 'uUp', 'uFwd', 'uTan', 'uCap', 'uRoom', 'uRing', 'uCursor', 'uGlow', 'uTime', 'uFront']);
 
-    // Caméra : le mot remplit environ 86 % de la largeur (ou de la hauteur si le cadre est étroit)
-    const FOV = 0.6;
+    // Caméra : la capsule occupe environ 40 % de la largeur sur ordinateur, presque toute la largeur sur téléphone,
+    // et reste dans la partie haute de l'écran (le texte de la page est en bas). shift remonte l'image.
+    let FOV = 0.7, shift = 0.2;
     let W = 1, H = 1, dpr = 1, camDist = 6;
     const resize = () => {
-      const r = canvas.getBoundingClientRect(), box = root.getBoundingClientRect();
+      const r = canvas.getBoundingClientRect();
       dpr = Math.min(devicePixelRatio || 1, 2);
       W = Math.max(1, Math.round(r.width * dpr)); H = Math.max(1, Math.round(r.height * dpr));
       canvas.width = W; canvas.height = H;
-      // Le mot occupe 86 % de la largeur de la colonne et 80 % de sa hauteur, pas du canvas élargi
-      const aspect = W / H, t = Math.tan(FOV / 2);
-      const fitW = (3.4 * r.width / (box.width * 0.74)) / 2 / (t * aspect);
-      const fitH = (glyphs.height * r.height / (box.height * 0.66)) / 2 / t;
-      camDist = Math.max(fitW, fitH) + glyphs.depth * 2;
+      const aspect = W / H;
+      // Le mot occupe environ 46 % de la largeur sur ordinateur, 88 % sur téléphone, et au plus 40 % de la hauteur
+      const frac = aspect > 1.2 ? 0.42 : 0.84;
+      const t = aspect > 1.2 ? Math.tan(0.36) : Math.tan(0.5);
+      shift = aspect > 1.2 ? 0.17 : 0.2;
+      camDist = 1.7 / (frac * t * aspect) + glyphs.depth;
+      camDist = Math.max(camDist, half / (0.4 * t) + glyphs.depth);
+      FOV = 2 * Math.atan(t);
+      cap.roomR = Math.max(12, camDist + 6);
+      // Plafond de la salle : son anneau se place près du haut du cadre
+      const dRing = camDist + cap.roomR * 0.62;
+      cap.roomT = capMid + Math.sin(0.05) * camDist + (1 - shift) * 1.3 * t * dRing;
+      // Couronne : la caméra est dessous, on voit l'arc du fond juste sous le haut de l'écran
+      cap.ringR = camDist + 1.8;
+      cap.ringY = capMid + Math.sin(0.05) * camDist + (0.56 - shift) * t * (camDist + cap.ringR);
     };
     resize();
 
@@ -386,20 +715,22 @@ const { text = '404' } = Astro.props;
       canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') leave(); });
     }
 
-    let yaw = reduced ? 0.36 : 0.3, pitch = reduced ? 0.16 : 0.14, time = 0, last = performance.now(), running = false, visible = true, raf = 0;
-    const light = (() => { const l = [-0.5, 0.45, 0.74], n = Math.hypot(...l); return l.map((v) => v / n); })();
+    let glow = 0;
+    let yaw = reduced ? 0.12 : 0.1, pitch = reduced ? 0.05 : 0.04, time = 0, last = performance.now(), running = false, visible = true, raf = 0;
+    const light = (() => { const l = [0.6, 0.72, 0.42], n = Math.hypot(...l); return l.map((v) => v / n); })();
 
     const frame = (now: number) => {
       const dt = Math.min((now - last) / 1000, 1 / 30);
       last = now; time += dt;
 
       // Caméra qui oscille doucement et suit un peu le curseur : on voit le volume
-      const tyaw = reduced ? 0.36 : 0.3 + Math.sin(time * 0.22) * 0.2 + mouse.nx * 0.22;
-      const tpitch = reduced ? 0.16 : 0.14 + Math.sin(time * 0.17) * 0.04 + mouse.ny * 0.1;
+      const tyaw = reduced ? 0.12 : 0.1 + Math.sin(time * 0.22) * 0.16 + mouse.nx * 0.16;
+      const tpitch = reduced ? 0.05 : 0.04 + Math.sin(time * 0.17) * 0.015 + mouse.ny * 0.03;
       yaw += (tyaw - yaw) * Math.min(dt * 2, 1); pitch += (tpitch - pitch) * Math.min(dt * 2, 1);
-      const eye = [Math.sin(yaw) * Math.cos(pitch) * camDist, Math.sin(pitch) * camDist, Math.cos(yaw) * Math.cos(pitch) * camDist];
-      const view = lookAt(eye, [0, 0, 0]);
+      const eye = [Math.sin(yaw) * Math.cos(pitch) * camDist, capMid + Math.sin(pitch) * camDist, Math.cos(yaw) * Math.cos(pitch) * camDist];
+      const view = lookAt(eye, [0, capMid, 0]);
       const proj = perspective(FOV, W / H, 0.1, 100);
+      proj[9] = -shift;
       const vp = mul(proj, view);
 
       // Vitesse du curseur convertie en unités du monde (dans le plan de l'écran)
@@ -408,9 +739,19 @@ const { text = '404' } = Astro.props;
       const rx = [view[0], view[4], view[8]], ry = [view[1], view[5], view[9]];
       const vx = (dx * worldPerPx) / dt, vy = (dy * worldPerPx) / dt;
       const target = [rx[0] * vx + ry[0] * vy, rx[1] * vx + ry[1] * vy, rx[2] * vx + ry[2] * vy];
-      const cap = small ? 4.5 : 7, sp = Math.hypot(...target);
-      if (sp > cap) target.forEach((_, i) => (target[i] *= cap / sp));
+      const vmax = small ? 4.5 : 7, sp = Math.hypot(...target);
+      if (sp > vmax) target.forEach((_, i) => (target[i] *= vmax / sp));
       mouseVel = mouseVel.map((v, i) => v + (target[i] - v) * 0.6);
+
+      // Lumière du curseur : posée dans le plan du mot, elle s'allume quand on bouge dans la capsule
+      const fwd = [-view[2], -view[6], -view[10]];
+      const tH = Math.tan(FOV / 2), tW = tH * (W / H);
+      const ray = [0, 1, 2].map((i) => fwd[i] + mouse.nx * tW * rx[i] + (-mouse.ny - shift) * tH * ry[i]);
+      const along = -(eye[0] * fwd[0] + eye[1] * fwd[1] + eye[2] * fwd[2]) / (ray[0] * fwd[0] + ray[1] * fwd[1] + ray[2] * fwd[2]);
+      const cursor = ray.map((v, i) => eye[i] + v * along);
+      const stir = mouse.inside && (dx || dy) ? Math.min(0.55 + Math.hypot(...target) * 0.12, 1) : 0;
+      glow += (stir - glow) * Math.min(dt * (stir > glow ? 8 : 1.4), 1);
+      if (reduced) glow = 0;
 
       gl.disable(gl.DEPTH_TEST);
       if (!reduced) {
@@ -430,6 +771,7 @@ const { text = '404' } = Astro.props;
         gl.uniform1f(su.uActive, mouse.inside && (dx || dy) ? 1 : 0);
         gl.uniform1f(su.uDt, dt);
         gl.uniform1f(su.uTime, time);
+        gl.uniform3f(su.uCap, cap.R, cap.yP + 0.03, cap.yC);
         gl.bindVertexArray(simVao);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         cur = 1 - cur;
@@ -440,20 +782,58 @@ const { text = '404' } = Astro.props;
       gl.viewport(0, 0, W, H);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      // 1. Fond de la capsule
+      const drawCapsule = (front: number) => {
+        gl.useProgram(capProg);
+        gl.uniform3fv(cu.uEye, eye);
+        gl.uniform3fv(cu.uRight, rx); gl.uniform3fv(cu.uUp, ry); gl.uniform3fv(cu.uFwd, fwd);
+        gl.uniform3f(cu.uTan, tW, tH, shift);
+        gl.uniform4f(cu.uCap, cap.R, cap.yP, cap.yC, cap.rP);
+        gl.uniform3f(cu.uRoom, cap.roomR, cap.yF, cap.roomT);
+        gl.uniform2f(cu.uRing, cap.ringR, cap.ringY);
+        gl.uniform3fv(cu.uCursor, cursor);
+        gl.uniform1f(cu.uGlow, glow);
+        gl.uniform1f(cu.uTime, time);
+        gl.uniform1i(cu.uFront, front);
+        gl.bindVertexArray(capVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      drawCapsule(0);
+      gl.disable(gl.BLEND);
+
+      // 2. Poussière
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(drawProg);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, pos[cur]);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, homeTex);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, normalTex);
-      gl.uniform1i(du.uPos, 0); gl.uniform1i(du.uHome, 1); gl.uniform1i(du.uNormal, 2);
+      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, vel[cur]);
+      gl.uniform1i(du.uPos, 0); gl.uniform1i(du.uHome, 1); gl.uniform1i(du.uNormal, 2); gl.uniform1i(du.uVelD, 3);
       gl.uniformMatrix4fv(du.uViewProj, false, vp);
       gl.uniform3fv(du.uCam, eye);
-      gl.uniform1f(du.uSize, small ? 0.03 : 0.022);
+      gl.uniform1f(du.uSize, small ? 0.03 : 0.019);
       gl.uniform1f(du.uPxPerUnit, H / (2 * Math.tan(FOV / 2)));
       gl.uniform1i(du.uTexW, TEX);
       gl.uniform3fv(du.uLight, light);
+      gl.uniform3fv(du.uCursor, cursor);
+      gl.uniform1f(du.uGlow, glow);
+      gl.uniform1i(du.uGlowPass, 0);
       gl.bindVertexArray(drawVao);
       gl.drawArrays(gl.POINTS, 0, COUNT);
+
+      // 3. Halo des grains balayés (additif), puis 4. verre et anneaux devant
+      gl.disable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.uniform1i(du.uGlowPass, 1);
+      gl.uniform1f(du.uTimeD, time);
+      gl.drawArrays(gl.POINTS, 0, COUNT);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      drawCapsule(1);
+      gl.disable(gl.BLEND);
       gl.bindVertexArray(null);
 
       if (running) raf = requestAnimationFrame(frame);
