@@ -894,7 +894,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
   const STOPS = CHAPTERS.map((_, k) => (k === 0 ? 0 : k * L + 2.2));
   STOPS[N - 1] = (N - 1) * L + 5;     // fin : on a dépassé les cartes de l'évaluation
   const END = STOPS[N - 1];
-  let s = 0, target = 0, intro = 0, t0 = 0, raf = 0, running = false;
+  let s = 0, target = 0, intro = 0, raf = 0, running = false;
   let mx = 0, my = 0, pmx = 0, pmy = 0;
   const onMouse = (e: PointerEvent) => { if (e.pointerType === 'mouse') { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; } };
   addEventListener('pointermove', onMouse);
@@ -917,6 +917,12 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
   }
   const ro = new ResizeObserver(resize); ro.observe(host); resize();
 
+  // préchauffage, pendant l'écran de chargement : on compile tous les shaders et on envoie toutes les textures
+  // au GPU maintenant. Sinon three.js le fait au premier affichage de chaque objet, donc en plein plongeon,
+  // quand la caméra découvre la piste : l'image se fige quelques dixièmes de seconde, plusieurs fois.
+  renderer.compile(scene, camera);
+  disposables.forEach((d) => { if (d instanceof THREE.Texture) renderer.initTexture(d); });
+
   const chapterOf = (v: number) => { let c = 0; STOPS.forEach((st, k) => { if (v >= st - L * 0.45) c = k; }); return c; };
   let lastCh = -1;
   const dum = new THREE.Object3D();
@@ -925,8 +931,9 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     clock.update();
     const dt = Math.min(clock.getDelta(), 0.05);
     const time = clock.getElapsed();
-    // ouverture : on plonge d'en haut vers la piste
-    if (intro < 1) intro = o.reduced ? 1 : Math.min(1, (performance.now() - t0) / 2600);
+    // ouverture : on plonge d'en haut vers la piste. Le temps du plongeon avance image par image (dt plafonné),
+    // pas à l'horloge : une image lente ralentit le plongeon au lieu de le faire sauter.
+    if (intro < 1) intro = o.reduced ? 1 : Math.min(1, intro + dt / 2.6);
     const e = 1 - Math.pow(1 - intro, 3);
     s += (target - s) * (o.reduced ? 1 : 1 - Math.pow(1 - EASE, dt * 60));
     pmx += (mx - pmx) * 0.05; pmy += (my - pmy) * 0.05;
@@ -969,7 +976,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
   return {
     start() {
       if (running) return;
-      running = true; clock.reset(); t0 = performance.now(); intro = 0; s = target = 0;
+      running = true; clock.reset(); intro = 0; s = target = 0;
       raf = requestAnimationFrame(frame);
     },
     stop() { running = false; cancelAnimationFrame(raf); raf = 0; },
