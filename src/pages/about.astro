@@ -1,5 +1,6 @@
 ---
 import CvCard from '../components/CvCard.astro';
+import LiquidPortrait from '../components/LiquidPortrait.astro';
 import fs from 'node:fs';
 import Base from '../layouts/Base.astro';
 import { url } from '../utils';
@@ -19,6 +20,7 @@ const skills = [
 ---
 <Base title="About · Ferdinand Lacroix" description="Ferdinand Lacroix, élève ingénieur à Télécom SudParis (IP Paris), en échange à l’UC3M : parcours, compétences, langues et CV à télécharger." image="/og/about.jpg" imageAlt="Ferdinand Lacroix, élève ingénieur" bilingual>
   <main class="page about">
+    <div class="portrait"><LiquidPortrait /></div>
     <h1>About</h1>
     <p class="lead" data-l="fr">Étudiant ingénieur à Télécom SudParis (Institut Polytechnique de Paris), curieux de tout ce qui mêle code, données et idées visuelles. J’aime construire des choses qu’on peut toucher : un jeu, une app, une expérience interactive.</p>
     <p class="lead" data-l="en">Engineering student at Télécom SudParis (Institut Polytechnique de Paris), curious about anything that mixes code, data and visual ideas. I like building things people can actually play with: a game, an app, an interactive experiment.</p>
@@ -108,4 +110,8 @@ const skills = [
   .cities span { color: var(--muted); font-size: .8rem; }
   .skills { display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   .skill-group .meta { margin: 0 0 8px; }
+  /* portrait à droite de l'intro, au-dessus sur téléphone */
+  .portrait { float: right; width: min(34vw, 360px); margin: 8px 0 24px 40px; }
+  .about > .section:first-of-type { clear: both; }
+  @media (max-width: 760px) { .portrait { float: none; width: min(78vw, 340px); margin: 0 auto 24px; } }
 </style>
