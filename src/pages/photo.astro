@@ -6,6 +6,7 @@ import { url } from '../utils';
 const P = '/images/photo/';
 ---
 <Base title="Photo · Ferdinand Lacroix" description="Photos de Ferdinand Lacroix, vice-président du club photo de Télécom SudParis : ville, montagne et nuit. Instagram @panoramiqe." image="/og/photo.jpg" imageAlt="Photos de Ferdinand Lacroix" bilingual>
+  <div class="photo-bg" aria-hidden="true" style={`background-image: url(${url('/images/photo/photo-bg.webp')})`}></div>
   <main class="page photo-page">
     <h1>Photo</h1>
     <p class="lead" data-l="fr">Une sélection de mes photos préférées. Vice-président de Déclic, le club photo de Télécom SudParis, je retouche sous Lightroom.</p>
@@ -119,6 +120,9 @@ const P = '/images/photo/';
 
 <style>
   .photo-page { max-width: 1200px; }
+  /* fond : branches en contre-jour, fixe et assombri pour laisser lire la page */
+  .photo-bg { position: fixed; inset: 0; z-index: -1; background-size: cover; background-position: center 30%; opacity: .32; pointer-events: none; }
+  .photo-bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 20%, transparent 0%, var(--bg) 85%); }
   .mosaic { columns: 3 300px; column-gap: 12px; margin-top: 40px; }
   @media (max-width: 640px) { .mosaic { columns: 2; column-gap: 8px; margin-top: 28px; } .mosaic.js { gap: 8px; } .shot { margin-bottom: 8px; border-radius: 8px; } }
   .mosaic.js { columns: auto; display: flex; gap: 12px; align-items: flex-start; }

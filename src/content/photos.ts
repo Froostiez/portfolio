@@ -51,4 +51,19 @@ export const photos: Photo[] = [
   { file: 'p34', w: 2000, h: 1333, alt: { fr: "Sentier entre les pins", en: "Trail through the pines" } }, // _MG_3520.jpeg
   { file: 'p35', w: 2000, h: 1333, alt: { fr: "Sentier fleuri en sous-bois", en: "Flowered path in the woods" } }, // _MG_6904.JPG
   { file: 'p36', w: 1333, h: 2000, alt: { fr: "Randonneur dans une clairière", en: "Hiker in a clearing" } }, // _MG_6153~2.JPG
+  { file: 'p37', w: 1125, h: 2000, alt: { fr: "Façade illuminée en rouge dans une rue en noir et blanc", en: "Facade lit in red on a black and white street" } }, // Facade.jpg
+  { file: 'p38', w: 860, h: 1116, alt: { fr: "Couple assis dans une fenêtre au bout d'un couloir sombre, en noir et blanc", en: "Couple sitting in a window at the end of a dark corridor, in black and white" } }, // SAVE_20220817_144416.jpg (retouche N&B + cadre blanc)
+  { file: 'p39', w: 2000, h: 1333, alt: { fr: "Silhouettes à capuche dans des lumières de fête", en: "Hooded figures in party lights" } }, // _MG_5253.JPG
+  { file: 'p40', w: 2000, h: 1333, alt: { fr: "Visage flou dans des traînées de lumière colorée", en: "Blurred face in trails of colored light" } }, // _MG_5263.JPG
+  { file: 'p41', w: 1086, h: 724, alt: { fr: "Ville de nuit en filé de lumières", en: "City at night in streaks of light" } }, // UNADJUSTEDNONRAW_thumb_281.jpg
+  { file: 'p42', w: 2000, h: 1333, alt: { fr: "Joueur de tennis à casquette blanche en contre-jour", en: "Tennis player in a white cap, backlit" } }, // _MG_62663.JPG
+  { file: 'p43', w: 2000, h: 1333, alt: { fr: "Revers de tennis vu de dos, balle en approche", en: "Tennis backhand seen from behind, ball incoming" } }, // _MG_62582.JPG
+  { file: 'p44', w: 2000, h: 1746, variants: ['p44-b'], alt: { fr: "Plongeon en salto au-dessus de la ville", en: "Somersault dive above the city" } }, // IMG_6517 (1).jpg (+ p44-b: miroir N&B / couleur)
+  { file: 'p45', w: 2000, h: 1332, alt: { fr: "Arbre seul sur une crête de montagne", en: "Lone tree on a mountain ridge" } },
+  { file: 'p46', w: 2000, h: 1125, alt: { fr: "Explication au tableau blanc, un ami regarde", en: "Explaining on a whiteboard while a friend watches" } }, // IMG_20230212_2240195.jpg
+  { file: 'p47', w: 1333, h: 2000, alt: { fr: "Couloir rocheux qui plonge dans la brume", en: "Rocky gully dropping into the fog" } }, // _MG_9059.JPG (retouche)
+  { file: 'p48', w: 2000, h: 1333, alt: { fr: "Deux randonneurs descendant une prairie de gentianes", en: "Two hikers walking down a meadow of gentians" } }, // _MG_9095.JPG
+  { file: 'p49', w: 2000, h: 1332, alt: { fr: "Arbres en silhouette sous un ciel d'orage", en: "Trees silhouetted under a stormy sky" } }, // _MG_5979.CR2
+  { file: 'p50', w: 2000, h: 1332, alt: { fr: "Cycliste immobile, bras croisés, sur une place au coucher du soleil", en: "Cyclist balancing with arms crossed on a square at sunset" } }, // _MG_6925.JPG (passants retirés + étalonnage)
+  { file: 'p51', w: 1332, h: 2000, alt: { fr: "Statue recouverte de coulures de peinture rose", en: "Statue covered in dripping pink paint" } }, // _MG_6972.JPG (étalonnage)
 ];
