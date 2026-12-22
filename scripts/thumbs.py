@@ -8,6 +8,7 @@ For public/images/photo/<name>.webp it writes, when the file does not exist yet:
 The full-size photo is only read, never changed.
 """
 import re
+import shutil
 from pathlib import Path
 
 from PIL import Image
@@ -26,4 +27,8 @@ for name in names:
             photo = photo.convert('RGB')
             photo.thumbnail((width, 10_000), Image.LANCZOS)
             photo.save(out, 'WEBP', quality=quality, method=6, use_sharp_yuv=True)
+        # a grainy photo can weigh more in the small size: phones then get the 800 px file
+        wide = PHOTOS / f'{name}-thumb.webp'
+        if suffix == '-thumb-s' and out.stat().st_size > wide.stat().st_size:
+            shutil.copyfile(wide, out)
         print(f'{out.name}  {out.stat().st_size // 1024} KB')

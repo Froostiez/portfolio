@@ -8,7 +8,7 @@ which also run on every pull request; a failure stops the deployment.
 - Every page opens on a phone (412 px) and a computer with no error, no broken file and no sideways scroll.
 - No text under 12 px on a phone, except inside a lab experiment.
 - No WCAG AA defect found by axe on a phone, one `<h1>` and one `<main>` per page.
-- Home says who I am, and one gesture leads from the projects intro to the first project.
+- Home says who I am, and one gesture leads from the projects intro to the first project, clear of the menu.
 - Every visible text exists in French and in English (`data-l="fr"` / `data-l="en"`).
 - An effect that cannot run (no WebGL, file not loaded) shows a still version or a clear message.
 - Reduced motion is respected.
@@ -30,7 +30,7 @@ Measured by hand with Lighthouse (mobile, median of 3 runs) before merging a cha
 | --- | --- |
 | Main content visible (LCP) | 2.5 s |
 | Layout shift (CLS) | 0.02 |
-| Weight of the photo page | 2 MB |
+| Weight of the photo page, at opening | 2 MB |
 | Weight of the about page | 1.3 MB |
 | Weight of the projects page | 1.2 MB |
 | Weight of the home page | 0.4 MB |
