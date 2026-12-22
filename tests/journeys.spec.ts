@@ -97,3 +97,13 @@ test('the 3D project tells each chapter in plain text on a phone', async ({ page
   await expect(shown).toHaveAttribute('data-read', '6', { timeout: 20_000 });
   expect(await shown.locator('p:visible').innerText()).not.toBe(first);
 });
+
+test('home says who I am, and one gesture leads to the first project', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.locator('.who')).toContainText('Ferdinand Lacroix');
+  await expect(page.locator('.who')).toBeInViewport();
+  await page.locator('main a[href$="projects"]').click();
+  await expect(page).toHaveURL(/\/projects\/?$/);
+  await page.locator('.pr-skip').click();
+  await expect(page.locator('.grid > .project').first()).toBeInViewport({ ratio: 0.4, timeout: 10_000 });
+});

@@ -49,6 +49,9 @@ const count = String(projects.length).padStart(2, '0');
         </h2>
       </div>
     </div>
+
+    <!-- toujours là : la première carte en un seul geste -->
+    <button type="button" class="pr-skip pr-all" data-i="0"><span data-l="fr">Voir les projets</span><span data-l="en">See the projects</span> ↓</button>
   </div>
 </section>
 
@@ -69,7 +72,7 @@ const count = String(projects.length).padStart(2, '0');
   tick(); setInterval(tick, 20000);
 
   /* ---------- liste des projets → carte correspondante ---------- */
-  root.querySelectorAll<HTMLButtonElement>('.pr-list button').forEach((b) =>
+  root.querySelectorAll<HTMLButtonElement>('button[data-i]').forEach((b) =>
     b.addEventListener('click', () => {
       const cards = document.querySelectorAll<HTMLElement>('.grid > .project');
       const c = cards[Number(b.dataset.i)];
@@ -306,6 +309,14 @@ const count = String(projects.length).padStart(2, '0');
   .pr-list button:hover, .pr-list button:focus-visible { color: #fff; background: rgba(201, 184, 255, .2); border-color: var(--accent); }
   .pr-all button { margin-top: 6px; color: var(--accent); }
 
+  .pr-skip {
+    position: absolute; right: 3.5vw; bottom: 4%; min-height: 44px; padding: 0 20px; border-radius: 999px; cursor: pointer;
+    font-family: inherit; font-size: .95rem; font-weight: 600; color: #15121f; background: var(--accent); border: 0;
+    opacity: calc(1 - var(--leave, 0)); transition: background .2s ease;
+  }
+  .pr-skip:hover { background: #fff; }
+  .pr-gone .pr-skip { visibility: hidden; }
+
   /* téléphone : fenêtre plus large, mots plus serrés, liste masquée (le titre suffit) */
   @media (max-width: 700px) {
     .pr { height: 250vh; height: 250svh; }
@@ -319,7 +330,8 @@ const count = String(projects.length).padStart(2, '0');
     .pr-window { clip-path: inset(12% calc(50% - 2px) 10% calc(50% - 2px)); }
     .pr-intro { left: 6vw; right: 6vw; top: 18%; max-width: none; }
     .pr-list { display: none; }
-    .pr-title { bottom: 16%; font-size: clamp(2.4rem, 12vw, 3.6rem); }
+    .pr-skip { right: auto; left: 50%; bottom: 9%; transform: translateX(-50%); white-space: nowrap; }
+    .pr-title { bottom: 18%; font-size: clamp(2.4rem, 12vw, 3.6rem); }
   }
 
   @media (prefers-reduced-motion: reduce) {

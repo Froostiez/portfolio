@@ -88,7 +88,7 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
 </script>
 
 <style>
-  .project { display: flex; flex-direction: column; position: relative; overflow: hidden; }
+  .project { display: flex; flex-direction: column; position: relative; overflow: hidden; scroll-margin-top: 92px; }
   .watermark { position: absolute; right: -46px; top: -46px; width: 210px; height: 210px; opacity: .16; pointer-events: none; transition: opacity .3s ease, transform .6s ease; }
   .project:hover .watermark { opacity: .3; transform: rotate(8deg); }
   .title-img { display: block; height: 1.4rem; width: auto; margin: .1rem 0; }
