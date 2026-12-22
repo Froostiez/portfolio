@@ -122,6 +122,7 @@ const touchFr = labelTouchFr ?? (labelFr === 'Bouge pour révéler' ? 'Glisse po
       H = Math.max(1, Math.round(r.height));
       dpr = Math.min(devicePixelRatio || 1, 2);
       const pw = Math.max(1, Math.round(W * dpr)), ph = Math.max(1, Math.round(H * dpr));
+      if (ready && topCanvas.width === pw && topCanvas.height === ph) return;
       for (const c of [topCanvas, revealCanvas, cache]) { c.width = pw; c.height = ph; }
       mask.width = Math.max(1, Math.round(W * MASK_SCALE));
       mask.height = Math.max(1, Math.round(H * MASK_SCALE));
@@ -133,6 +134,9 @@ const touchFr = labelTouchFr ?? (labelFr === 'Bouge pour révéler' ? 'Glisse po
       g = cover(baseImg, pw, ph);
       cacheCtx.drawImage(baseImg, g.dx, g.dy, g.dw, g.dh);       // image de base pré-rendue
       ready = true;
+      // Changer la taille d'un canvas le vide : on redessine tout de suite, sinon l'image REVEAL
+      // apparaît en entier pendant une image.
+      draw(performance.now());
     }
 
     // ───────── état du pinceau ─────────
@@ -199,7 +203,11 @@ const touchFr = labelTouchFr ?? (labelFr === 'Bouge pour révéler' ? 'Glisse po
     let prev = performance.now();
     function frame(nowMs: number) {
       requestAnimationFrame(frame);
-      const dt = Math.min(0.05, (nowMs - prev) / 1000);
+      draw(nowMs);
+    }
+
+    function draw(nowMs: number) {
+      const dt = Math.min(0.05, Math.max(0, nowMs - prev) / 1000);
       prev = nowMs;
       if (!ready || W < 1 || H < 1) return;
       const now = nowMs / 1000;
