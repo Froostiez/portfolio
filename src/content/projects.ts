@@ -34,15 +34,15 @@ export const projects: Project[] = [
     titleStyle: 'dtc',
     year: '2026',
     kind: 'course',
-    description: 'Copilote d’ingénierie à base de LLM qui répond aux questions de traçabilité et d’impact sur le fil numérique d’un système (exigences, modèle SysML v2, tests), réuni dans un graphe de connaissances. Il ne passe que par des outils déterministes : aucun identifiant inventé sur 180 exécutions évaluées. Cas d’étude : une pompe à perfusion médicale. Projet à trois, UC3M.',
-    descriptionEn: 'LLM-based engineering copilot that answers traceability and impact questions on a system’s digital thread (requirements, SysML v2 model, tests), held in a knowledge graph. It only goes through deterministic tools: no made-up identifier over 180 evaluated runs. Case study: a medical infusion pump. Team of three, UC3M.',
+    description: 'Copilote d’ingénierie à base de LLM qui répond aux questions de traçabilité et d’impact sur le fil numérique d’un système (exigences, modèle SysML v2, tests), réuni dans un graphe de connaissances. Il ne passe que par des outils déterministes. La version 2 atteint les 4 seuils fixés sur les 20 questions de référence, sans aucun identifiant inventé. Cas d’étude : une pompe à perfusion médicale. Projet à trois, UC3M.',
+    descriptionEn: 'LLM-based engineering copilot that answers traceability and impact questions on a system’s digital thread (requirements, SysML v2 model, tests), held in a knowledge graph. It only goes through deterministic tools. Version 2 meets all 4 thresholds on the 20 reference questions, with no made-up identifier. Case study: a medical infusion pump. Team of three, UC3M.',
     stack: ['Python', 'LLM', 'RDF / rdflib', 'SysML v2', 'Chainlit', 'Docker'],
     logo: P + 'dtc/dtc.svg',
     watermark: P + 'dtc/dtc-graph.svg',
     video: P + 'dtc/dtc-demo.mp4',
     videoPoster: P + 'dtc/dtc-demo-poster.webp',
-    link: 'https://tsp-uc3m.github.io/digital-thread-copilot/',
-    linkLabel: 'Survol 3D du projet',      // le clic ouvre le survol (DtcFlythrough) ; Ctrl + clic : la documentation
+    link: '/projects/digital-thread-copilot/',   // survol 3D plein écran (la documentation est liée à la fin)
+    linkLabel: 'Survol 3D du projet',
     linkLabelEn: '3D flythrough of the project',
   },
   {

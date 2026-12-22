@@ -9,7 +9,7 @@ My personal website: an online resume with an interactive hero, my projects, my 
 ## Pages
 
 - **Home**: a brush reveals a flower meadow under a dark image as you move the mouse or your finger.
-- **[Projects](https://froostiez.github.io/portfolio/projects/)**: opens with a scroll reveal over dark silk, then the cards: web apps, games, an Android app, course and professional projects, with demo videos and links. The Digital Thread Copilot card opens a 3D flythrough of the whole project, and RacketLab has its own [detailed page](https://froostiez.github.io/portfolio/projects/racketlab/) with 3D tennis balls.
+- **[Projects](https://froostiez.github.io/portfolio/projects/)**: opens with a scroll reveal over dark silk, then the cards: web apps, games, an Android app, course and professional projects, with demo videos and links. The Digital Thread Copilot card opens a [3D flythrough](https://froostiez.github.io/portfolio/projects/digital-thread-copilot/) of the whole project, version 2 included, and RacketLab has its own [detailed page](https://froostiez.github.io/portfolio/projects/racketlab/) with 3D tennis balls.
 - **[Lab](https://froostiez.github.io/portfolio/lab/)**: seventeen experiments (canvas, WebGL, three.js, fluid simulation, live Monte Carlo tree search, a wax seal intro), to sort and filter as cards or browse on a rotating cylinder.
 - **[Photo](https://froostiez.github.io/portfolio/photo/)**: a mosaic of my photos with a full-screen viewer and a hyperspace tunnel mode.
 - **[About](https://froostiez.github.io/portfolio/about/)**: background, skills, languages, a liquid portrait that reveals a hidden photo under the cursor, and a 3D resume sheet that flips between French and English.
@@ -67,7 +67,7 @@ Mon site personnel : un CV en ligne avec un hero interactif, mes projets, mes ph
 ### Pages
 
 - **Accueil** : un pinceau révèle une prairie fleurie sous une image sombre, au mouvement de la souris ou du doigt.
-- **[Projets](https://froostiez.github.io/portfolio/projects/)** : une ouverture au scroll sur un fond de soie sombre, puis les cartes : applications web, jeux, app Android, projets de cours et projet pro, avec démos vidéo et liens. La carte Digital Thread Copilot ouvre un survol 3D de tout le projet, et RacketLab a sa propre [page détaillée](https://froostiez.github.io/portfolio/projects/racketlab/) avec des balles de tennis en 3D.
+- **[Projets](https://froostiez.github.io/portfolio/projects/)** : une ouverture au scroll sur un fond de soie sombre, puis les cartes : applications web, jeux, app Android, projets de cours et projet pro, avec démos vidéo et liens. La carte Digital Thread Copilot ouvre un [survol 3D](https://froostiez.github.io/portfolio/projects/digital-thread-copilot/) de tout le projet, version 2 comprise, et RacketLab a sa propre [page détaillée](https://froostiez.github.io/portfolio/projects/racketlab/) avec des balles de tennis en 3D.
 - **[Lab](https://froostiez.github.io/portfolio/lab/)** : dix-sept expériences (canvas, WebGL, three.js, simulation de fluide, recherche Monte Carlo en direct, intro au sceau de cire), à trier et filtrer en cartes ou à parcourir sur un cylindre qui tourne.
 - **[Photo](https://froostiez.github.io/portfolio/photo/)** : mosaïque de mes photos avec visionneuse plein écran et mode tunnel hyperespace.
 - **[À propos](https://froostiez.github.io/portfolio/about/)** : parcours, compétences, langues, un portrait liquide qui révèle une photo cachée sous le curseur, et un CV en 3D qui se retourne entre français et anglais.
