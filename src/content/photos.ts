@@ -1,5 +1,6 @@
 // Galerie de la page Photo. Une entrée = une photo.
-// Fichiers dans public/images/photo/ : <file>.webp (grand, 2000 px max) et <file>-thumb.webp (800 px).
+// Fichiers dans public/images/photo/ : <file>.webp (grand, 2000 px max), <file>-thumb.webp (800 px)
+// et <file>-thumb-s.webp (520 px, téléphones). `python scripts/thumbs.py` crée les vignettes manquantes.
 // w / h = dimensions de la grande version (évite les sauts de mise en page).
 export interface Photo {
   file: string;
