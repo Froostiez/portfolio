@@ -1,0 +1,35 @@
+import { expect, test } from '@playwright/test';
+import { readdirSync } from 'node:fs';
+import { pages } from './pages';
+
+test('the sitemap lists every built page', () => {
+  const built = readdirSync('dist', { recursive: true }).map(String).filter((f) => f.endsWith('.html'));
+  expect(pages.length).toBe(built.length);
+});
+
+for (const path of pages) {
+  test(`opens without error: ${path}`, async ({ page, baseURL }) => {
+    const is404 = path.includes('does-not-exist');
+    const problems: string[] = [];
+    const own = new URL(baseURL!).origin;
+    page.on('pageerror', (e) => problems.push(`script error: ${e.message}`));
+    page.on('console', (m) => {
+      if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) problems.push(`console: ${m.text()}`);
+    });
+    page.on('response', (r) => {
+      const main = r.request().isNavigationRequest();
+      if (r.url().startsWith(own) && r.status() >= 400 && !(is404 && main)) problems.push(`${r.status()} ${r.url()}`);
+    });
+    // outside services are not part of the test
+    await page.route((u) => u.origin !== own && u.protocol.startsWith('http'), (r) => r.abort());
+
+    const res = await page.goto(path, { waitUntil: 'load' });
+    expect(res!.status()).toBe(is404 ? 404 : 200);
+    await page.waitForTimeout(1200); // let the effects start
+
+    await expect(page).toHaveTitle(/Ferdinand Lacroix/);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(overflow, 'horizontal overflow in px').toBeLessThanOrEqual(0);
+    expect(problems).toEqual([]);
+  });
+}

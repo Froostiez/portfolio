@@ -1,8 +1,10 @@
 name: Deploy to GitHub Pages
 
+# Pull requests: build and test only. Push to main: build, test, then deploy.
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,12 +32,17 @@ jobs:
           if [[ "$REPO" == *.github.io ]]; then echo "BASE=/" >> "$GITHUB_ENV"; else echo "BASE=/$REPO" >> "$GITHUB_ENV"; fi
       - run: npm ci
       - run: npm run build
+      # A failing page stops here and nothing is published
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm test
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: dist
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
