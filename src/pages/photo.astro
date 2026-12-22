@@ -7,6 +7,9 @@ const P = '/images/photo/';
 // 520 px thumbnails for phones, 800 px for computers (scripts/thumbs.py)
 const set = (f: string) => `${url(P + f + '-thumb-s.webp')} 520w, ${url(P + f + '-thumb.webp')} 800w`;
 const sizes = '(max-width: 640px) calc(50vw - 22px), (max-width: 980px) 46vw, 390px';
+// list read by the viewer script; "<" is escaped so a caption can never close the block
+const list = photos.flatMap((p, i) => [p.file, ...(p.variants ?? [])].map((f, k, all) => ({ src: url(P + f + '.webp'), alt: p.alt, place: p.place ?? '', g: i, k, n: all.length })));
+const listJson = JSON.stringify(list).replace(/</g, '\\u003c');
 const EAGER = 4; // photos of the first phone screen; the others wait for them, then load when they come near the screen
 ---
 <Base title="Photo · Ferdinand Lacroix" description="Photos de Ferdinand Lacroix, vice-président du club photo de Télécom SudParis : ville, montagne et nuit. Instagram @panoramiqe." image="/og/photo.jpg" imageAlt="Photos de Ferdinand Lacroix" bilingual>
@@ -52,6 +55,7 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
     )}
   </main>
 
+  <script type="application/json" data-viewer-photos set:html={listJson}></script>
   <dialog class="viewer" aria-label="Photo">
     <button class="nav-btn close" type="button" aria-label="Fermer">×</button>
     <button class="nav-btn prev" type="button" aria-label="Précédente">‹</button>
@@ -64,14 +68,16 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
   </dialog>
 </Base>
 
-<script define:vars={{ list: photos.flatMap((p, i) => [p.file, ...(p.variants ?? [])].map((f, k, all) => ({ src: url(P + f + '.webp'), alt: p.alt, place: p.place ?? '', g: i, k, n: all.length }))) }}>
-  const dlg = document.querySelector('dialog.viewer');
-  const img = dlg.querySelector('img');
-  const cap = dlg.querySelector('figcaption');
-  const dots = dlg.querySelector('.dots');
+<script>
+  type Shot = { src: string; alt: { fr: string; en: string }; place: string; g: number; k: number; n: number };
+  const list: Shot[] = JSON.parse(document.querySelector('[data-viewer-photos]')!.textContent!);
+  const dlg = document.querySelector<HTMLDialogElement>('dialog.viewer')!;
+  const img = dlg.querySelector('img')!;
+  const cap = dlg.querySelector('figcaption')!;
+  const dots = dlg.querySelector('.dots')!;
   let cur = 0;
   const lang = () => (document.documentElement.dataset.lang === 'en' ? 'en' : 'fr');
-  const show = (i) => {
+  const show = (i: number) => {
     cur = (i + list.length) % list.length;
     const p = list[cur];
     img.src = p.src;
@@ -87,27 +93,27 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
     dlg.classList.add('failed');
     cap.textContent = lang() === 'en' ? 'This photo could not be loaded. Check your connection.' : 'Cette photo n’a pas pu être chargée. Vérifie ta connexion.';
   });
-  document.querySelectorAll('.shot').forEach((b) =>
-    b.addEventListener('click', () => { show(list.findIndex((s) => s.g === +b.dataset.i)); dlg.showModal(); })
+  document.querySelectorAll<HTMLElement>('.shot').forEach((b) =>
+    b.addEventListener('click', () => { show(list.findIndex((s) => s.g === +b.dataset.i!)); dlg.showModal(); })
   );
-  dlg.querySelector('.close').addEventListener('click', () => dlg.close());
-  dlg.querySelector('.prev').addEventListener('click', () => show(cur - 1));
-  dlg.querySelector('.next').addEventListener('click', () => show(cur + 1));
+  dlg.querySelector('.close')!.addEventListener('click', () => dlg.close());
+  dlg.querySelector('.prev')!.addEventListener('click', () => show(cur - 1));
+  dlg.querySelector('.next')!.addEventListener('click', () => show(cur + 1));
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') show(cur - 1);
     if (e.key === 'ArrowRight') show(cur + 1);
   });
   // The backdrop is only decoration: it waits for the photos of the first screen
-  const bg = document.querySelector('.photo-bg img');
-  const startBg = () => { bg.addEventListener('load', () => bg.classList.add('on'), { once: true }); bg.src = bg.dataset.src; };
+  const bg = document.querySelector<HTMLImageElement>('.photo-bg img')!;
+  const startBg = () => { bg.addEventListener('load', () => bg.classList.add('on'), { once: true }); bg.src = bg.dataset.src!; };
   if (document.readyState === 'complete') startBg(); else addEventListener('load', startBg, { once: true });
 
   // Mosaïque dans l'ordre de lecture : chaque photo va dans la colonne la plus courte
   // (sans JS, les colonnes CSS prennent le relais, rangées de haut en bas).
-  const mosaic = document.querySelector('.mosaic');
+  const mosaic = document.querySelector<HTMLElement>('.mosaic');
   if (mosaic) {
-    const shots = [...mosaic.querySelectorAll('.shot')];
+    const shots = [...mosaic.querySelectorAll<HTMLElement>('.shot')];
     let lastCols = 0;
     const layout = () => {
       // téléphone : 2 colonnes (plus de photos à l'écran), sinon une colonne par 300 px, 3 au plus
@@ -121,7 +127,7 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
       for (const s of shots) {
         const c = cols.reduce((a, b) => (b.h < a.h - 0.01 ? b : a));
         c.el.appendChild(s);
-        c.h += +s.dataset.ratio + 0.04;
+        c.h += +s.dataset.ratio! + 0.04;
       }
     };
     layout();
@@ -130,7 +136,8 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
     const near = new IntersectionObserver((entries) => {
       for (const en of entries) {
         if (!en.isIntersecting) continue;
-        en.target.srcset = en.target.dataset.srcset;
+        const i = en.target as HTMLImageElement;
+        i.srcset = i.dataset.srcset!;
         near.unobserve(en.target);
       }
     }, { rootMargin: '1000px 0px' });
@@ -138,7 +145,7 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
     if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
   }
   // swipe mobile : gauche / droite = photo suivante / précédente, vers le bas = fermer
-  let x0 = null, y0 = 0;
+  let x0: number | null = null, y0 = 0;
   dlg.addEventListener('touchstart', (e) => {
     if (e.touches.length > 1) { x0 = null; return; } // pincement : on laisse zoomer
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;

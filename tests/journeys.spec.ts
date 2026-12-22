@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ page, baseURL }) => {
   const own = new URL(baseURL!).origin;
+  await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => { throw new Error(`blocked by the security policy: ${e.effectiveDirective} ${e.blockedURI}`); }));
+  page.on('pageerror', (e) => { throw e; });
   await page.route((u) => u.origin !== own && u.protocol.startsWith('http'), (r) => r.abort());
 });
 

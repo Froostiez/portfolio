@@ -75,7 +75,7 @@ const pad = (v: number) => String(v).padStart(2, '0');
     <p><span data-l="fr">WebGL n’est pas disponible sur cet appareil.</span><span data-l="en">WebGL is not available on this device.</span></p>
     <a class="link" href={url('/photo')}><span data-l="fr">Voir les photos</span><span data-l="en">See the photos</span> <span aria-hidden="true">→</span></a>
   </div>
-  <script type="application/json" data-photos set:html={JSON.stringify({ base: url('/images/photo/'), list: data })}></script>
+  <script type="application/json" data-photos set:html={JSON.stringify({ base: url('/images/photo/'), list: data }).replace(/</g, '\\u003c')}></script>
   <slot />
 </HeroShell>
 
