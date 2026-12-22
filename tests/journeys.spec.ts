@@ -105,5 +105,11 @@ test('home says who I am, and one gesture leads to the first project', async ({ 
   await page.locator('main a[href$="projects"]').click();
   await expect(page).toHaveURL(/\/projects\/?$/);
   await page.locator('.pr-skip').click();
-  await expect(page.locator('.grid > .project').first()).toBeInViewport({ ratio: 0.4, timeout: 10_000 });
+  const card = page.locator('.grid > .project').first();
+  await expect(card).toBeInViewport({ ratio: 0.4, timeout: 10_000 });
+  // settled just under the menu, not behind it
+  const gap = () => page.evaluate(() => document.querySelector('.grid > .project')!.getBoundingClientRect().top - document.querySelector('header')!.getBoundingClientRect().bottom);
+  await expect.poll(gap, { timeout: 10_000 }).toBeLessThan(40);
+  await page.waitForTimeout(1200);
+  expect(await gap()).toBeGreaterThanOrEqual(0);
 });
