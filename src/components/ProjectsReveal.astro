@@ -123,7 +123,7 @@ const count = String(projects.length).padStart(2, '0');
     if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; layout(); }); }
   };
   addEventListener('scroll', onScroll, { passive: true });
-  addEventListener('resize', () => { layout(); sizeGL(); });
+  addEventListener('resize', () => { layout(); sizeGL(); if (!raf) draw(performance.now()); }); // a resize clears the canvas
   reduce.addEventListener('change', () => { root.classList.toggle('pr-still', reduce.matches); layout(); draw(performance.now()); });
   root.classList.toggle('pr-still', reduce.matches);
   layout();
@@ -187,9 +187,10 @@ const count = String(projects.length).padStart(2, '0');
   }
   if (!prog) root.classList.add('pr-nogl');
 
+  let quality = 1; // lowered step by step when the device cannot keep up
   function sizeGL() {
     if (!gl || !prog) return;
-    const dpr = Math.min(devicePixelRatio || 1, stage.clientWidth < 700 ? 1.25 : 1.5);
+    const dpr = Math.min(devicePixelRatio || 1, stage.clientWidth < 700 ? 1.25 : 1.5) * quality;
     const w = Math.round(stage.clientWidth * dpr), h = Math.round(innerHeight * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
   }
@@ -205,11 +206,26 @@ const count = String(projects.length).padStart(2, '0');
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   sizeGL();
-  let visible = false, raf = 0;
-  const loop = (now: number) => { raf = 0; draw(now); if (visible && !reduce.matches) raf = requestAnimationFrame(loop); };
+  let visible = false, behind = false, raf = 0, slow = 0, frames = 0, prev = 0;
+  const loop = (now: number) => {
+    raf = 0;
+    // dimmed behind the cards: 30 frames per second are enough
+    if (!behind || now - last > 30) draw(now);
+    // more than 24 ms per frame, most of the time: draw fewer pixels
+    const ms = now - prev; prev = now;
+    if (ms > 24 && ms < 200) slow++;
+    if (++frames >= 40) {
+      if (slow > 20 && quality > .5) { quality -= .25; sizeGL(); draw(now); }
+      frames = slow = 0;
+    }
+    if (visible && !reduce.matches) raf = requestAnimationFrame(loop);
+  };
+  // the browser took the graphics context back: show the CSS gradient instead of a black screen
+  canvas.addEventListener('webglcontextlost', () => { prog = null; visible = false; cancelAnimationFrame(raf); raf = 0; root.classList.add('pr-nogl'); });
   new IntersectionObserver(([en]) => {
-    visible = en.isIntersecting || en.boundingClientRect.bottom < 0; // aussi en fond, sous les cartes
-    if (visible && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+    behind = !en.isIntersecting && en.boundingClientRect.bottom < 0;
+    visible = !!prog && (en.isIntersecting || behind); // aussi en fond, sous les cartes
+    if (visible && !raf) { last = prev = performance.now(); raf = requestAnimationFrame(loop); }
   }).observe(root);
   draw(performance.now());
 

@@ -364,6 +364,8 @@ import HeroShell from './HeroShell.astro';
       if (tc) { const s = (now - t0) / 1000, f = Math.floor((s % 1) * 24), p = (n: number) => String(Math.floor(n)).padStart(2, '0'); tc.textContent = `${p(s / 3600)}:${p((s / 60) % 60)}:${p(s % 60)}:${p(f)}`; }
       raf = requestAnimationFrame(loop);
     };
+    // the browser took the graphics context back: show the plain title instead of a black screen
+    canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(raf); raf = -1; root.classList.add('nogl'); });
     const start = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); } };
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) start(); }).observe(root);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });

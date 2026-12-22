@@ -489,6 +489,8 @@ const PHRASES = [
       }
       raf = requestAnimationFrame(loop);
     };
+    // the browser took the graphics context back: show the plain title instead of a black screen
+    canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(raf); raf = -1; root.classList.add('nogl'); });
     const start = () => { if (!raf && started) { last = performance.now(); raf = requestAnimationFrame(loop); } };
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) start(); }).observe(root);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
