@@ -71,17 +71,20 @@ const count = String(projects.length).padStart(2, '0');
   const tick = () => { clock.textContent = fmt.format(new Date()); };
   tick(); setInterval(tick, 20000);
 
+  let openCard = (_card: HTMLElement) => {}; // set below, when the cards open on scroll
+
   /* ---------- liste des projets → carte correspondante ---------- */
   root.querySelectorAll<HTMLButtonElement>('button[data-i]').forEach((b) =>
     b.addEventListener('click', () => {
       const cards = document.querySelectorAll<HTMLElement>('.grid > .project');
       const c = cards[Number(b.dataset.i)];
       if (!c) return;
+      openCard(c); // on a short screen, a closed card would stay out of the observed area
       // a card that is not open yet is shifted down: aim at the place where it will settle
       const box = c.getBoundingClientRect(), shift = new DOMMatrix(getComputedStyle(c).transform).m42;
       const top = box.top - shift + scrollY;
       const above = b.closest('.pr-all') ? 92 : Math.max(92, (innerHeight - box.height) / 2); // 92 px: clear of the menu
-      scrollTo({ top: top - above, behavior: reduce.matches ? 'auto' : 'smooth' });
+      scrollTo({ top: top - above, behavior: reduce.matches ? 'instant' : 'smooth' });
     })
   );
 
@@ -130,7 +133,7 @@ const count = String(projects.length).padStart(2, '0');
     if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; layout(); }); }
   };
   addEventListener('scroll', onScroll, { passive: true });
-  addEventListener('resize', () => { layout(); sizeGL(); if (!raf) draw(performance.now()); }); // a resize clears the canvas
+  addEventListener('resize', () => { layout(); sizeGL(); draw(performance.now()); }); // a resize clears the canvas
   reduce.addEventListener('change', () => { root.classList.toggle('pr-still', reduce.matches); layout(); draw(performance.now()); });
   root.classList.toggle('pr-still', reduce.matches);
   layout();
@@ -194,8 +197,9 @@ const count = String(projects.length).padStart(2, '0');
   }
   if (!prog) root.classList.add('pr-nogl');
 
-  // lowered step by step when the device cannot keep up; the last step is undone when it does not help (30 Hz screen, battery saver)
-  let quality = 1, slowMs = 0, settled = false;
+  // Lowered step by step when the device cannot keep up. A step that does not help is undone for good
+  // (30 Hz screen, battery saver), and sharpness comes back after a passing slowdown, twice at most.
+  let quality = 1, slowMs = 0, settled = false, warm = 2, smooth = 0, raises = 0;
   function sizeGL() {
     if (!gl || !prog) return;
     const dpr = Math.min(devicePixelRatio || 1, stage.clientWidth < 700 ? 1.25 : 1.5) * quality;
@@ -225,9 +229,15 @@ const count = String(projects.length).padStart(2, '0');
     if (ms < 200) total += ms;
     if (++frames >= 40 && !settled) {
       const mean = total / frames;
-      if (slowMs && mean > slowMs * .85) { quality += .25; settled = true; sizeGL(); draw(now); }
-      else if (slow > 20 && quality > .5) { quality -= .25; slowMs = mean; sizeGL(); draw(now); }
-      else slowMs = 0;
+      const step = (by: number) => { quality += by; smooth = 0; sizeGL(); draw(now); };
+      if (warm > 0) warm--; // the page is still loading
+      else if (slowMs && mean > slowMs * .85) { settled = true; step(.25); }
+      else if (slow > 20 && quality > .5) { slowMs = mean; step(-.25); }
+      else {
+        slowMs = 0;
+        smooth = slow < 3 ? smooth + 1 : 0;
+        if (quality < 1 && smooth >= 8 && raises < 2) { raises++; step(.25); }
+      }
     }
     if (frames >= 40) frames = slow = total = 0;
     if (visible && !reduce.matches) raf = requestAnimationFrame(loop);
@@ -248,15 +258,18 @@ const count = String(projects.length).padStart(2, '0');
     const io = new IntersectionObserver((entries) => {
       entries.forEach((en) => {
         if (!en.isIntersecting) return; // seuil 0 et marge en bas : la carte s'ouvre juste avant d'entrer dans la vue
-        const c = en.target as HTMLElement;
-        io.unobserve(c);
-        // décalage selon la colonne, pour une vague de gauche à droite
-        const cols = getComputedStyle(c.parentElement!).gridTemplateColumns.split(' ').length || 1;
-        c.style.setProperty('--pr-d', `${(cards.indexOf(c) % cols) * 60}ms`);
-        c.classList.add('pr-in');
-        setTimeout(() => { c.classList.add('pr-done'); c.style.removeProperty('--pr-d'); }, 1000);
+        openCard(en.target as HTMLElement);
       });
     }, { rootMargin: '0px 0px 15% 0px', threshold: 0 });
+    openCard = (c) => {
+      if (c.classList.contains('pr-in')) return;
+      io.unobserve(c);
+      // décalage selon la colonne, pour une vague de gauche à droite
+      const cols = getComputedStyle(c.parentElement!).gridTemplateColumns.split(' ').length || 1;
+      c.style.setProperty('--pr-d', `${(cards.indexOf(c) % cols) * 60}ms`);
+      c.classList.add('pr-in');
+      setTimeout(() => { c.classList.add('pr-done'); c.style.removeProperty('--pr-d'); }, 1000);
+    };
     cards.forEach((c) => io.observe(c));
   }
 </script>
