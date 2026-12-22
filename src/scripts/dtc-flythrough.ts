@@ -1,14 +1,17 @@
 // Survol 3D de Digital Thread Copilot (effet « 3D page flythrough »).
 // Le fil numérique du projet est posé comme une longue page sur une piste qui se courbe vers le haut au loin
 // (courbure faite dans le vertex shader, comme les sites Shopify Editions). On la survole chapitre par chapitre :
-// exigences → modèle SysML v2 → tests → graphe de connaissances → copilote → évaluation.
-// Tout le contenu vient du dépôt du projet (cas d'étude GPCA, data/gpca/, docs/evaluation/) : vrais identifiants,
-// vrais liens, vrais chiffres. three.js, textures dessinées au canvas, chargé seulement au premier clic.
+// exigences → modèle SysML v2 → tests → graphe de connaissances → copilote → évaluation de la v1 → version 2 →
+// résultats de la v2 → passage à l'échelle.
+// Tout le contenu vient du dépôt du projet (tag v2.0.0 : data/gpca/, data/gpca-xl/, eval/runs/, docs/evaluation/) :
+// vrais identifiants, vrais liens, vrais chiffres. three.js, textures dessinées au canvas.
 import * as THREE from 'three';
 import { FontLoader } from 'three/examples/jsm/loaders/FontLoader.js';
 import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js';
 // Inter Display ExtraBold réduite aux caractères utiles (scripts/typeface.py), pour les titres en relief
 import titleFont from './dtc-title-font.json';
+// Liens de référence du cas d'étude agrandi (data/gpca-xl/gold-links.csv, 282 liens)
+import XL from './dtc-gpca-xl.json';
 
 export type Lang = 'fr' | 'en';
 export interface FlyOptions {
@@ -18,7 +21,7 @@ export interface FlyOptions {
   onProgress: (p: number, chapter: number) => void;
 }
 export interface Fly {
-  start: () => void;
+  start: (chapter?: number) => void;              // chapitre donné : on y arrive directement, sans le plongeon
   stop: () => void;
   scrollBy: (units: number) => void;
   goChapter: (i: number) => void;
@@ -173,6 +176,9 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     { key: 'graph', col: '#3f2596' },
     { key: 'chat', col: '#0c6670' },
     { key: 'eval', col: '#1f2c86' },
+    { key: 'v2', col: '#0b6f64' },
+    { key: 'results', col: '#2d3cb8' },
+    { key: 'scale', col: '#3f2596' },
     { key: 'end', col: '#151b45' },
   ];
   const N = CHAPTERS.length;
@@ -194,7 +200,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
       for (let x = 0; x <= 400; x += 100) for (let y = 0; y <= 400; y += 100) c.fillRect(x - 3, y - .6, 6, 1.2), c.fillRect(x - .6, y - 3, 1.2, 6);
     }, 64));
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, (TOTAL + 200) / 4);
-    const g = keep(new THREE.PlaneGeometry(96, TOTAL + 200, 1, 600));
+    const g = keep(new THREE.PlaneGeometry(96, TOTAL + 200, 1, Math.round((TOTAL + 200) * 1.4)));
     const m = new THREE.Mesh(g, mat({ map: t }));
     m.rotation.x = -Math.PI / 2; m.position.set(0, -0.04, -TOTAL / 2 + 20);
     scene.add(m);
@@ -291,7 +297,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     return new THREE.CatmullRomCurve3(pts);
   })();
   {
-    const seg = 1400;
+    const seg = Math.round(TOTAL * 5.8);
     const g = keep(new THREE.TubeGeometry(threadCurve, seg, 0.045, 6, false));
     const glow = keep(new THREE.TubeGeometry(threadCurve, seg, 0.16, 8, false));
     const cols = [new THREE.Color(C.tealL), new THREE.Color(C.indigoL), new THREE.Color(C.orangeL)];
@@ -308,7 +314,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     scene.add(new THREE.Mesh(glow, mat({ vertexColors: true, transparent: true, opacity: .14, blending: THREE.AdditiveBlending, depthWrite: false })));
   }
   // petites impulsions qui filent le long du fil
-  const PULSES = 34;
+  const PULSES = 46;
   const pulseGeo = keep(new THREE.SphereGeometry(0.09, 10, 8));
   const pulses = new THREE.InstancedMesh(pulseGeo, mat({ color: '#ffffff' }), PULSES);
   scene.add(pulses);
@@ -427,6 +433,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     const shown: Note[] = [];
     const narrow = vw < 760;                              // téléphone : seulement les légendes les plus proches
     const [f0, f1] = narrow ? [13, 19] : [26, 36];
+    const menu = narrow ? null : host.parentElement?.querySelector<HTMLElement>('.fly-index');   // les légendes s'effacent avant de passer dessous
     for (const n of notes) {
       const dist = camZ - n.z;
       let a = fade * THREE.MathUtils.smoothstep(dist, 3, 7) * (1 - THREE.MathUtils.smoothstep(dist, f0, f1));
@@ -436,7 +443,8 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
       // le texte part de l'ancre vers l'extérieur ; on le garde dans l'écran
       n.x = THREE.MathUtils.clamp(n.side < 0 ? anchor.x - n.w : anchor.x, 12, Math.max(12, vw - n.w - 12));
       n.y = anchor.y - n.h;
-      if (narrow) a *= THREE.MathUtils.smoothstep(n.y, 60, 96);   // pas sous l'en-tête
+      a *= THREE.MathUtils.smoothstep(n.y, 60, 96);               // pas sous l'en-tête
+      if (menu && n.x < menu.offsetLeft + menu.offsetWidth) a *= 1 - THREE.MathUtils.smoothstep(n.y + n.h, menu.offsetTop - 40, menu.offsetTop);
       if (a < 0.01) { if (n.on) { n.el.style.opacity = '0'; n.line.style.opacity = n.dot.style.opacity = n.ring.style.opacity = '0'; n.on = false; } continue; }
       n.el.style.opacity = String(a); n.on = true;
       shown.push(n);
@@ -499,7 +507,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
       font(c, 22, 500, MONO); c.fillStyle = 'rgba(255,255,255,.7)';
       c.fillText(T('exigences · modèle SysML v2 · tests  →  graphe de connaissances', 'requirements · SysML v2 model · tests  →  knowledge graph'), cw / 2, 100);
       font(c, 20, 600, MONO); c.fillStyle = C.orangeL;
-      c.fillText(T('UC3M · projet à trois · 2026', 'UC3M · team of three · 2026'), cw / 2, 160);
+      c.fillText(T('UC3M · projet à trois · version 2 · décembre 2026', 'UC3M · team of three · version 2 · December 2026'), cw / 2, 160);
     }));
     card(sub, 10, 2.2, 0, -6.4, { tilt: 30, y: 0.08, shadow: false });
     note(T('Cas d’étude : pompe à perfusion GPCA', 'Case study: the GPCA infusion pump'), -1, -16, T('pompe médicale, sécurité critique', 'medical pump, safety critical'));
@@ -781,12 +789,12 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
       c.fillStyle = 'rgba(5,26,30,.94)'; rr(c, 0, 0, cw, ch, 18); c.fill();
       c.strokeStyle = 'rgba(95,224,204,.5)'; c.lineWidth = 2; rr(c, 1, 1, cw - 2, ch - 2, 18); c.stroke();
       font(c, 17, 700, MONO); c.fillStyle = C.tealL; c.fillText(T('OUTILS DÉTERMINISTES', 'DETERMINISTIC TOOLS'), 26, 40);
-      const read = ['trace', 'impact', 'coverage_gaps', 'coverage_matrix', 'test_results', 'search', 'list_artifacts', 'query_graph'];
-      const gen = ['draft_test_case', 'propose_architecture', 'change_review'];
+      const read = ['search', 'trace', 'impact', 'test_results', 'coverage_gaps'];
+      const gen = ['draft_test_case', 'propose_architecture', 'traceability_report'];
       let x = 26, y = 62;
       const put = (s: string, fg: string, bg: string) => { font(c, 15, 700, MONO); const w = c.measureText(s).width + 20; if (x + w > cw - 20) { x = 26; y += 40; } pill(c, s, x, y, fg, bg, 15); x += w + 8; };
       read.forEach((s) => put(s, '#d4f7f1', 'rgba(31,163,146,.22)'));
-      x = 26; y += 48; font(c, 14, 700, MONO); c.fillStyle = C.orangeL; c.fillText(T('ÉCRIVENT APRÈS « CONFIRMER »', 'WRITE AFTER “CONFIRM”'), 26, y); y += 12;
+      x = 26; y += 48; font(c, 14, 700, MONO); c.fillStyle = C.orangeL; c.fillText(T('RÉDIGENT UN BROUILLON OU UN RAPPORT', 'DRAFT AN ARTIFACT OR A REPORT'), 26, y); y += 12;
       gen.forEach((s) => put(s, '#ffe3cf', 'rgba(232,137,74,.22)'));
       y += 66; font(c, 18, 600); c.fillStyle = '#fff';
       wrap(c, T('Garde-fou : tout identifiant qu’aucun outil n’a renvoyé est rejeté.', 'Guardrail: any identifier that no tool returned is rejected.'), 26, y, cw - 52, 26);
@@ -812,27 +820,27 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     note(T('Garde-fou', 'Guardrail'), -1, Z - 18, T('aucun identifiant inventé', 'no made-up identifier'), new THREE.Vector3(-5.6, 0.9, Z - 19));
     note(T('Rien n’est écrit sans « Confirmer »', 'Nothing is written without “Confirm”'), 1, Z - 17.5, 'draft_test_case → GPCA-T13', new THREE.Vector3(5.8, 0.9, Z - 18.6));
     note(T('Une commande : docker compose up', 'One command: docker compose up'), 1, Z - 24, T('mode rejeu sans clé', 'replay mode, no key'), new THREE.Vector3(2.6, 0.9, Z - 26));
-    note(T('11 outils déterministes', '11 deterministic tools'), -1, Z - 22.5, T('8 lisent, 3 écrivent', '8 read, 3 write'), new THREE.Vector3(-4.6, 0.9, Z - 19.6));
+    note(T('8 outils déterministes en v1', '8 deterministic tools in v1'), -1, Z - 22.5, T('5 lisent, 3 rédigent', '5 read, 3 draft'), new THREE.Vector3(-4.6, 0.9, Z - 19.6));
     wire(new THREE.TorusKnotGeometry(1, 0.28, 64, 6), 11.6, 2.6, Z - 13, '#2b8a90');
     wire(new THREE.IcosahedronGeometry(1.4, 1), -11.6, 2.4, Z - 26, '#2b8a90');
   }
 
-  // ═════════ 6. ÉVALUATION ═════════
+  // ═════════ 6. ÉVALUATION DE LA V1 ═════════
   const bars: THREE.Mesh[] = [];
   {
     const i = 6, Z = z0(i);
-    chapterTitle(i, '06', T('Évaluation', 'Evaluation'), T('20 questions figées avant tout essai · 3 configurations · 180 exécutions', '20 questions frozen before any run · 3 setups · 180 runs'));
+    chapterTitle(i, '06', T('Évaluation v1', 'Evaluation v1'), T('20 questions figées avant tout essai · 3 configurations · 180 exécutions', '20 questions frozen before any run · 3 setups · 180 runs'));
     // taux d'hallucination, en barres 3D (v1.0.0)
     const data: [string, string, number, string][] = [
       [T('Copilote', 'Copilot'), '0 %', 0, C.tealL],
-      [T('LLM seul', 'LLM alone'), '81,2 %', 81.2, '#ff7a7a'],
-      [T('LLM + tout le fil', 'LLM + whole thread'), '1,0 %', 1.0, C.indigoL],
+      [T('LLM seul', 'LLM alone'), T('81,2 %', '81.2 %'), 81.2, '#ff7a7a'],
+      [T('LLM + tout le fil', 'LLM + whole thread'), T('1,0 %', '1.0 %'), 1.0, C.indigoL],
     ];
     data.forEach(([name, val, v, col], k) => {
       const x = (k - 1) * 3.1, z = Z - 12;
       const h = Math.max(0.06, v / 100 * 4);
       const b = new THREE.Mesh(keep(new THREE.BoxGeometry(1.5, 1, 1.5, 1, 6, 1)), mat({ color: col, transparent: true, opacity: .92 }));
-      b.position.set(x, h / 2, z); b.scale.y = h; b.userData.h = h; scene.add(b); bars.push(b);
+      b.position.set(x, h / 2, z); b.scale.y = h; b.userData.h = h; b.userData.ch = i; scene.add(b); bars.push(b);
       const edges = new THREE.LineSegments(keep(new THREE.EdgesGeometry(b.geometry)), lineMat('#ffffff', .6));
       b.add(edges);
       const lv = label(val, '#ffffff', 46, 2.6, 0.8); lv.position.set(x, h + 0.75, z); scene.add(lv); billboards.push(lv); lv.userData.bar = b;
@@ -845,28 +853,28 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     card(cap, 9, 1, 0, Z - 8.8, { tilt: 8, y: 0.04, shadow: false });
     const met = tex(canvasTex(8.8, 3.5, (c, cw) => {
       c.fillStyle = C.paper; rr(c, 0, 0, cw, 350, 20); c.fill();
-      font(c, 17, 700, MONO); c.fillStyle = '#3846b8'; c.fillText(T('COPILOTE · CONFIGURATION C', 'COPILOT · SETUP C'), 28, 42);
+      font(c, 17, 700, MONO); c.fillStyle = '#3846b8'; c.fillText(T('COPILOTE V1 · CONFIGURATION C', 'COPILOT V1 · SETUP C'), 28, 42);
       const cols: [string, string, string][] = [
-        [T('Rappel', 'Recall'), '0,900', T('v2 : 0,896', 'v2: 0.896')],
-        [T('Précision', 'Precision'), '0,768', T('v2 : 0,898', 'v2: 0.898')],
-        [T('Hallucinations', 'Hallucination'), '0 %', T('v2 : 0 %', 'v2: 0 %')],
+        [T('Rappel', 'Recall'), '0,900', T('seuil 0,90 : oui', 'needs 0.90: yes')],
+        [T('Précision', 'Precision'), '0,768', T('seuil 0,90 : non', 'needs 0.90: no')],
+        [T('Hallucinations', 'Hallucination'), '0 %', T('5 % au plus : oui', '5 % at most: yes')],
         [T('Temps moyen', 'Mean time'), '30 s', T('LLM + fil : 89 s', 'LLM + thread: 89 s')],
       ];
       cols.forEach(([k, v, s], j) => {
         const x = 28 + j * 210;
         font(c, 17, 600); c.fillStyle = '#6b7093'; c.fillText(k, x, 92);
         font(c, 52, 800); c.fillStyle = '#1a1d3a'; c.fillText(o.lang === 'fr' ? v : v.replace(',', '.'), x, 152);
-        font(c, 15, 600, MONO); c.fillStyle = '#1fa392'; c.fillText(s, x, 184);
+        font(c, 15, 600, MONO); c.fillStyle = j === 1 ? '#c0601f' : '#1fa392'; c.fillText(s, x, 184);
       });
       c.fillStyle = '#e6e8f5'; c.fillRect(28, 212, cw - 56, 2);
       font(c, 19, 500); c.fillStyle = '#2a2d4a';
-      wrap(c, T('Verdict, selon la règle fixée avant les essais : 2 seuils sur 4 atteints, hypothèse rejetée et rapportée telle quelle. La version 2 remonte la précision à 0,898 (0,914 après le garde-fou).',
-        'Verdict, by the rule fixed before the runs: 2 of 4 thresholds met, so the hypothesis is rejected and reported as it is. Version 2 brings precision up to 0.898 (0.914 after the guardrail).'), 28, 252, cw - 56, 28);
+      wrap(c, T('Verdict, selon la règle fixée avant les essais : 2 seuils sur 4 atteints, hypothèse rejetée et rapportée telle quelle. Point faible : les questions qui demandent de compter. D’où la version 2.',
+        'Verdict, by the rule fixed before the runs: 2 of 4 thresholds met, so the hypothesis is rejected and reported as it is. Weak point: questions that need counting. Hence version 2.'), 28, 252, cw - 56, 28);
     }));
     card(met, 8.8, 3.5, 0, Z - 27.5, { tilt: 20, y: 0.5 });
     note(T('0 % d’identifiants inventés', '0 % made-up identifiers'), -1, Z - 11, T('le copilote, réponse brute', 'the copilot, raw answer'), new THREE.Vector3(-3.1, 0.25, Z - 12));
     note(T('81,2 % sans outils ni graphe', '81.2 % without tools or graph'), -1, Z - 14.5, T('le même modèle, seul', 'the same model, alone'), new THREE.Vector3(-0.75, 2.6, Z - 12));
-    note(T('Verdict honnête', 'Honest verdict'), -1, Z - 26.5, T('test de Wilcoxon apparié', 'paired Wilcoxon test'), new THREE.Vector3(-4.4, 0.8, Z - 27.5));
+    note(T('Verdict honnête', 'Honest verdict'), -1, Z - 26.5, T('v1 : hypothèse rejetée', 'v1: hypothesis rejected'), new THREE.Vector3(-4.4, 0.8, Z - 27.5));
     note(T('Runs figés, rejouables', 'Frozen, replayable runs'), 1, Z - 22, 'eval/runs/*.json', new THREE.Vector3(3.6, 0.6, Z - 26.6));
     note(T('1,0 % en lisant tout le fil', '1.0 % reading the whole thread'), 1, Z - 11, T('mais 89 s par réponse', 'but 89 s per answer'), new THREE.Vector3(3.1, 0.3, Z - 12));
     note(T('Rappel 0,900 · précision 0,768', 'Recall 0.900 · precision 0.768'), -1, Z - 19, T('copilote, configuration C', 'copilot, setup C'), new THREE.Vector3(-2.6, 0.6, Z - 27));
@@ -874,9 +882,266 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     wire(new THREE.DodecahedronGeometry(1.4), 11.6, 2.4, Z - 25, '#3d4aa0');
   }
 
-  // ═════════ 7. FIN ═════════
+  // ═════════ 7. VERSION 2 : UN SEUL AGENT QUI CHOISIT SES OUTILS ═════════
+  let agentFrame: (time: number) => void = () => {};
   {
     const i = 7, Z = z0(i);
+    chapterTitle(i, '07', T('Version 2', 'Version 2'), T('un seul agent, 11 outils, et il choisit lui-même lesquels enchaîner', 'one agent, 11 tools, and it picks which ones to chain by itself'));
+    // l'agent au centre, ses 11 outils en cercle ; en orange, les 3 nouveaux
+    const RING: [string, boolean][] = [
+      ['coverage_matrix', true], ['trace', false], ['impact', false], ['search', false], ['draft_test_case', false], ['test_results', false],
+      ['traceability_report', false], ['propose_architecture', false], ['coverage_gaps', false], ['query_graph', true], ['list_artifacts', true],
+    ];
+    const cz = Z - 14.4, core = new THREE.Vector3(0, 1.5, cz);
+    const agent = new THREE.Mesh(keep(new THREE.IcosahedronGeometry(0.75, 1)), lambert({ color: '#eafffb' }));
+    agent.position.copy(core); scene.add(agent);
+    const shell = new THREE.LineSegments(keep(new THREE.EdgesGeometry(keep(new THREE.IcosahedronGeometry(1.15, 1)), 1)), lineMat(C.tealL, .8));
+    shell.position.copy(core); scene.add(shell);
+    groundShadow(3.4, 2.6, 0, cz, .8);
+    const al = label('agent', '#ffffff', 34, 1.8, 0.5); al.position.set(0, 3.0, cz); scene.add(al); billboards.push(al);
+    const toolGeo = keep(new THREE.BoxGeometry(0.62, 0.62, 0.62));
+    const at = RING.map(([name, isNew], k) => {
+      const a = Math.PI / 2 - 0.29 - k / RING.length * Math.PI * 2;
+      const p = new THREE.Vector3(Math.cos(a) * 4.5, 0.45, cz + Math.sin(a) * 3.9);
+      const b = new THREE.Mesh(toolGeo, lambert({ color: isNew ? C.orangeL : '#7fd9cb' })); b.position.copy(p); b.rotation.y = a; scene.add(b);
+      groundShadow(1.3, 1.1, p.x + 0.1, p.z, .7);
+      const l = label(name, isNew ? '#ffd2b0' : '#d4f7f1', 24, 3.4, 0.46); l.position.set(p.x, 1.12, p.z); scene.add(l); billboards.push(l);
+      scene.add(new THREE.Line(keep(new THREE.BufferGeometry().setFromPoints([core, p])), lineMat('#c9fff5', .22)));
+      return p;
+    });
+    // les vrais appels de l'agent sur Q16 (eval/runs/v2r2-measurement.json) : refusé, puis deux appels qui aboutissent
+    const calls: [number, string][] = [[0, '#ff7a7a'], [10, '#ffffff'], [0, '#ffffff']];
+    const beamGeo = keep(new THREE.CylinderGeometry(0.05, 0.05, 1, 8, 8)); beamGeo.rotateX(Math.PI / 2);
+    const beams = calls.map(([k, col]) => {
+      const m = mat({ color: col, transparent: true, opacity: 0, depthWrite: false });
+      const b = new THREE.Mesh(beamGeo, m);
+      b.position.copy(core).lerp(at[k], .5); b.scale.z = core.distanceTo(at[k]); b.lookAt(at[k]); scene.add(b);
+      return m;
+    });
+    agentFrame = (time) => {
+      agent.rotation.y = time * 0.4; shell.rotation.y = -time * 0.25;
+      const t = time % 5;                              // 3 appels d'une seconde, puis une pause
+      beams.forEach((m, k) => { m.opacity = Math.max(0, 1 - Math.abs(t - k * 1.2 - 0.7) / 0.6); });
+    };
+    // la même question, en v1 puis en v2 : réponses et appels réels
+    const q16 = T('Quelles exigences sont vérifiées par plus d’un test ?', 'Which requirements are verified by more than one test?');
+    const answer = (v2: boolean) => tex(canvasTex(5.5, 4.1, (c, cw, ch) => {
+      c.fillStyle = '#1e1f26'; rr(c, 0, 0, cw, ch, 20); c.fill();
+      c.strokeStyle = v2 ? 'rgba(95,224,204,.8)' : 'rgba(255,255,255,.18)'; c.lineWidth = 3; rr(c, 2, 2, cw - 4, ch - 4, 18); c.stroke();
+      font(c, 19, 800, MONO); c.fillStyle = v2 ? C.tealL : '#9aa0bf'; c.fillText(v2 ? 'v2 · Q16' : 'v1 · Q16', 26, 42);
+      const rec = T('rappel ', 'recall ') + (v2 ? T('1,000', '1.000') : T('0,000', '0.000'));
+      c.textAlign = 'right'; c.fillText(rec, cw - 26, 42); c.textAlign = 'left';
+      c.fillStyle = '#3a3f8f'; rr(c, 60, 62, cw - 84, 74, 16); c.fill();
+      font(c, 19, 500); c.fillStyle = '#fff'; wrap(c, q16, 78, 92, cw - 120, 27);
+      const steps: [string, string, string][] = v2
+        ? [['coverage_matrix', T('refusé : liste vide', 'refused: empty list'), '#ff9a9a'], ['list_artifacts', T('exigences avec un test', 'requirements with a test'), '#5fe0cc'], ['coverage_matrix', T('10 exigences', '10 requirements'), '#5fe0cc']]
+        : [['coverage_gaps', T('un seul appel, le mauvais outil', 'one call, the wrong tool'), '#ffb37f']];
+      steps.forEach(([n, d, col], k) => {
+        const y = 156 + k * 40;
+        const x = pill(c, `${k + 1} ${n}`, 26, y, col, 'rgba(255,255,255,.08)', 15);
+        font(c, 15, 500); c.fillStyle = '#b4b9d6'; c.fillText(d, x + 4, y + 19);
+      });
+      const y = v2 ? 306 : 250;
+      font(c, 19, 600); c.fillStyle = '#fff';
+      if (v2) {
+        c.fillText(T('2 tests chacune :', '2 test cases each:'), 26, y);
+        pill(c, 'GPCA-R06', pill(c, 'GPCA-R04', 26, y + 20, '#aab4ff', '#35374a', 19), y + 20, '#aab4ff', '#35374a', 19);
+      } else wrap(c, '“No supporting artifact found.”', 26, y, cw - 52, 28);
+    }));
+    card(answer(false), 5.5, 4.1, -2.95, Z - 21.9, { tilt: 20, y: 0.4 });
+    card(answer(true), 5.5, 4.1, 2.95, Z - 21.9, { tilt: 20, y: 0.4 });
+    const also = tex(canvasTex(9.4, 2.3, (c, cw, ch) => {
+      c.fillStyle = 'rgba(5,26,30,.94)'; rr(c, 0, 0, cw, ch, 18); c.fill();
+      c.strokeStyle = 'rgba(95,224,204,.5)'; c.lineWidth = 2; rr(c, 1, 1, cw - 2, ch - 2, 18); c.stroke();
+      font(c, 17, 700, MONO); c.fillStyle = C.tealL; c.fillText(T('AUSSI DANS LA V2', 'ALSO IN V2'), 28, 42);
+      const rows: [string, string][] = [
+        ['/review', T('tout ce qu’un changement oblige à revoir', 'everything a change forces you to review')],
+        ['guardrails', T('instruction cachée dans un artefact : testé', 'instruction hidden in an artifact: tested')],
+        ['ingest', T('un fichier change, le graphe suit', 'a file changes, the graph follows')],
+        ['ci', T('une exigence « must » non vérifiée bloque la fusion', 'an unverified “must” requirement fails the build')],
+      ];
+      rows.forEach(([k, d], n) => {
+        const y = 82 + n * 38;
+        font(c, 19, 700, MONO); c.fillStyle = C.orangeL; c.fillText(k, 28, y);
+        font(c, 20, 500); c.fillStyle = '#e4fbf7'; c.fillText(d, 200, y);
+      });
+    }));
+    card(also, 9.4, 2.3, 0, Z - 27.6, { tilt: 22, y: 0.35 });
+    note(T('3 nouveaux outils de lecture', '3 new reading tools'), -1, Z - 12, 'coverage_matrix · list_artifacts · query_graph', at[9]);
+    note(T('L’agent se corrige', 'The agent corrects itself'), 1, Z - 11.5, T('un appel refusé, puis deux qui aboutissent', 'one refused call, then two that work'), at[0]);
+    note(T('v1 : un seul appel par réponse', 'v1: one call per answer'), -1, Z - 20.5, T('60 exécutions sur 60', '60 runs out of 60'), new THREE.Vector3(-5.5, 0.9, Z - 21.9));
+    note(T('v2 : il enchaîne les outils', 'v2: it chains tools'), 1, Z - 20.5, T('même modèle, même question', 'same model, same question'), new THREE.Vector3(5.5, 0.9, Z - 21.9));
+    note(T('30 pull requests', '30 pull requests'), 1, Z - 26.5, '#178 → #208', new THREE.Vector3(4.5, 0.8, Z - 27.4));
+    wire(new THREE.IcosahedronGeometry(1.5, 1), -11.6, 2.4, Z - 24, '#2f8f83');
+    wire(new THREE.TorusKnotGeometry(1, 0.28, 64, 6), 11.6, 2.6, Z - 15, '#2f8f83');
+  }
+
+  // ═════════ 8. RÉSULTATS DE LA V2 ═════════
+  {
+    const i = 8, Z = z0(i);
+    const num = (v: number) => (o.lang === 'fr' ? v.toFixed(3).replace('.', ',') : v.toFixed(3));
+    chapterTitle(i, '08', T('Résultats v2', 'Results v2'), T('mêmes 20 questions, même modèle, même protocole que la v1', 'same 20 questions, same model, same protocol as v1'));
+    const H = 3.3, bz = Z - 12.6;                       // hauteur d'une barre à 1,000
+    const groups: [string, number, number[]][] = [[T('Rappel', 'Recall'), -2.75, [0.900, 0.896, 1.000]], [T('Précision', 'Precision'), 2.75, [0.768, 0.898, 0.976]]];
+    const colr = ['#8d92b8', C.indigoL, C.tealL], names = ['v1', T('v2, tour 1', 'v2, round 1'), T('v2 finale', 'final v2')];
+    const barGeo = keep(new THREE.BoxGeometry(1.15, 1, 1.15, 1, 6, 1)), barEdge = keep(new THREE.EdgesGeometry(barGeo));
+    groups.forEach(([name, gx, vals]) => {
+      vals.forEach((v, k) => {
+        const x = gx + (k - 1) * 1.62;
+        const b = new THREE.Mesh(barGeo, mat({ color: colr[k], transparent: true, opacity: .93 }));
+        b.position.set(x, v * H / 2, bz); b.userData.h = v * H; b.userData.ch = i; scene.add(b); bars.push(b);
+        b.add(new THREE.LineSegments(barEdge, lineMat('#ffffff', .6)));
+        const lv = label(num(v), '#ffffff', 36, 1.6, 0.6); lv.position.set(x, v * H + 0.75, bz); lv.userData.bar = b; scene.add(lv); billboards.push(lv);
+        const ln = label(names[k], colr[k], 21, 1.7, 0.4); ln.position.set(x, 0.3, bz + 0.95); scene.add(ln); billboards.push(ln);
+      });
+      const gt = tex(canvasTex(5, 0.9, (c, cw) => { c.textAlign = 'center'; font(c, 40, 750); c.fillStyle = '#fff'; c.fillText(name, cw / 2, 60); }));
+      const gm = new THREE.Mesh(keep(new THREE.PlaneGeometry(5, 0.9, 1, 2)), mat({ map: gt, transparent: true }));
+      gm.rotation.x = -Math.PI / 2; gm.position.set(gx, 0.02, bz + 2.4); scene.add(gm);
+    });
+    // le seuil de 0,90, fixé avant tout essai : une ligne devant les barres
+    const thr = new THREE.Mesh(keep(new THREE.BoxGeometry(11, 0.045, 0.045)), mat({ color: C.orangeL }));
+    thr.position.set(0, 0.9 * H, bz + 0.64); scene.add(thr);
+    const verdict = tex(canvasTex(10, 4.9, (c, cw, ch) => {
+      c.fillStyle = C.paper; rr(c, 0, 0, cw, ch, 20); c.fill();
+      const X = [30, 430, 620, 815];
+      font(c, 17, 700, MONO); c.fillStyle = '#3846b8'; c.fillText(T('LES 4 SEUILS', 'THE 4 THRESHOLDS'), X[0], 50);
+      const head: [string, string][] = [['v1', T('20 questions', '20 questions')], ['v2', T('20 questions', '20 questions')], ['v2', T('10 nouvelles', '10 new ones')]];
+      head.forEach(([a, b], k) => { font(c, 24, 800); c.fillStyle = '#1a1d3a'; c.fillText(a, X[k + 1], 44); font(c, 15, 600); c.fillStyle = '#6b7093'; c.fillText(b, X[k + 1], 68); });
+      c.fillStyle = 'rgba(31,163,146,.10)'; rr(c, X[2] - 22, 14, 176, ch - 28, 14); c.fill();
+      const rows: [string, [string, boolean][]][] = [
+        [T('Rappel ≥ 0,90', 'Recall ≥ 0.90'), [[num(.9), true], [num(1), true], [num(.833), false]]],
+        [T('Précision ≥ 0,90', 'Precision ≥ 0.90'), [[num(.768), false], [num(.976), true], [num(.906), true]]],
+        [T('Inventés ≤ 5 %', 'Made-up ≤ 5 %'), [['0 %', true], ['0 %', true], ['0 %', true]]],
+        [T('Mieux que lire tout le fil', 'Better than reading it all'), [[T('p = 0,71', 'p = 0.71'), false], [T('p = 0,016', 'p = 0.016'), true], [T('p = 0,07', 'p = 0.07'), false]]],
+      ];
+      rows.forEach(([n, vs], k) => {
+        const y = 128 + k * 66;
+        c.fillStyle = '#e1e4f3'; c.fillRect(30, y - 40, cw - 60, 2);
+        font(c, 23, 600); c.fillStyle = '#2a2d4a'; c.fillText(n, X[0], y);
+        vs.forEach(([t, ok], j) => {
+          const x = X[j + 1], col = ok ? '#0b7c6f' : '#c0601f';
+          c.strokeStyle = col; c.lineWidth = 4; c.beginPath();
+          if (ok) { c.moveTo(x, y - 8); c.lineTo(x + 7, y - 1); c.lineTo(x + 18, y - 16); } else { c.moveTo(x + 2, y - 16); c.lineTo(x + 16, y - 1); c.moveTo(x + 16, y - 16); c.lineTo(x + 2, y - 1); }
+          c.stroke(); font(c, 23, 750); c.fillStyle = col; c.fillText(t, x + 28, y);
+        });
+      });
+      const y = 128 + 4 * 66;
+      c.fillStyle = '#1a1d3a'; c.fillRect(30, y - 40, cw - 60, 3);
+      font(c, 24, 800); c.fillText(T('Hypothèse', 'Hypothesis'), X[0], y + 8);
+      [[T('rejetée', 'rejected'), false], [T('acceptée', 'accepted'), true], [T('rejetée', 'rejected'), false]].forEach(([t, ok], j) => { c.fillStyle = ok ? '#0b7c6f' : '#c0601f'; c.fillText(t as string, X[j + 1], y + 8); });
+      font(c, 17, 500); c.fillStyle = '#6b7093'; c.fillText(T('Les 10 nouvelles n’ont jamais servi à régler l’agent : c’est le test le plus sévère.', 'The 10 new ones were never used to tune the agent: the hardest test.'), X[0], y + 54);
+    }));
+    card(verdict, 10, 4.9, 0, Z - 23.4, { tilt: 24, y: 0.45 });
+    note(T('Seuil fixé avant tout essai', 'Threshold set before any run'), -1, Z - 11, '0.90'.replace('.', o.lang === 'fr' ? ',' : '.'), new THREE.Vector3(-5.4, 0.9 * H, bz + 0.64));
+    note(T('Compter n’est plus un problème', 'Counting is no longer a problem'), 1, Z - 12, T('rappel en couverture : 0,667 → 1,000', 'coverage recall: 0.667 → 1.000'), new THREE.Vector3(4.9, 2.4, bz));
+    note(T('Le prix : 48 s par question', 'The price: 48 s per question'), -1, Z - 18.5, T('30 s en v1, 103 s en lisant tout le fil', '30 s in v1, 103 s reading the whole thread'), new THREE.Vector3(-4.9, 1.1, Z - 23));
+    note(T('Limite dite telle quelle', 'Limit stated as it is'), 1, Z - 25.5, T('rappel de 0,833 sur des questions neuves', 'recall of 0.833 on unseen questions'), new THREE.Vector3(4.9, 1.9, Z - 24.6));
+    wire(new THREE.OctahedronGeometry(1.5), 11.6, 2.4, Z - 24, '#4c56a8');
+    wire(new THREE.BoxGeometry(2, 2, 2), -11.6, 2.2, Z - 26, '#4c56a8');
+  }
+
+  // ═════════ 9. PASSAGE À L'ÉCHELLE ═════════
+  let growFrame: (k: number) => void = () => {};
+  {
+    const i = 9, Z = z0(i);
+    chapterTitle(i, '09', T('À l’échelle', 'At scale'), T('12 → 60 exigences, 12 → 57 tests, 282 liens : le fil ne tient plus dans le prompt', '12 → 60 requirements, 12 → 57 tests, 282 links: the thread outgrows the prompt'));
+    // le vrai graphe agrandi, en voûte que l'on traverse : éléments à gauche, exigences au milieu, tests à droite
+    const pairs = [...links(XL.satisfies), ...links(XL.verifies), ...links(XL.dependsOn)];
+    const n = (id: string) => Number(id.replace(/\D/g, ''));
+    const kindOf = (id: string) => (id.startsWith('ME') ? 0 : id.startsWith('R') ? 1 : 2);
+    const ids = [...new Set(pairs.flat())].sort((a, b) => kindOf(a) - kindOf(b) || n(a) - n(b));
+    const rnd = (k: number) => { const x = Math.sin(k * 91.7) * 43758.5453; return x - Math.floor(x); };
+    const arc = [[178, 132], [122, 58], [48, 2]], cols = [new THREE.Color(C.indigoL), new THREE.Color(C.tealL), new THREE.Color(C.orangeL)];
+    const count = [0, 1, 2].map((k) => ids.filter((d) => kindOf(d) === k).length), seen = [0, 0, 0];
+    const P = new Map<string, THREE.Vector3>();
+    ids.forEach((id, k) => {
+      const kd = kindOf(id), f = seen[kd]++ / (count[kd] - 1);
+      const a = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(arc[kd][0], arc[kd][1], rnd(k + 3)));
+      P.set(id, new THREE.Vector3(Math.cos(a) * 6.3, 0.35 + Math.sin(a) * 3.5, Z - 9.4 - f * 7 - rnd(k * 5) * 0.7));
+    });
+    const nodes = new THREE.InstancedMesh(keep(new THREE.IcosahedronGeometry(0.15, 1)), mat({ color: '#ffffff' }), ids.length);
+    ids.forEach((id, k) => nodes.setColorAt(k, cols[kindOf(id)]));
+    nodes.frustumCulled = false; scene.add(nodes);
+    // liens du cas de départ (v1) toujours visibles, les nouveaux apparaissent quand on arrive
+    const old = (id: string) => n(id) <= [18, 12, 12][kindOf(id)];
+    const seg = (keepOld: boolean) => keep(new THREE.BufferGeometry().setFromPoints(pairs.filter(([a, b]) => (old(a) && old(b)) === keepOld).flatMap(([a, b]) => [P.get(a)!, P.get(b)!])));
+    scene.add(new THREE.LineSegments(seg(true), lineMat('#ffffff', .38)));
+    const grown = lineMat('#aab4ff', .01); scene.add(new THREE.LineSegments(seg(false), grown));
+    const d = new THREE.Object3D();
+    growFrame = (g) => {
+      ids.forEach((id, k) => {
+        const f = old(id) ? 1 : THREE.MathUtils.smoothstep(g * 1.6 - k / ids.length * 0.6, 0, 1);
+        const p = P.get(id)!, away = THREE.MathUtils.smoothstep(camera.position.z - p.z, 1.5, 7);   // s'efface en passant tout près
+        d.position.copy(p); d.scale.setScalar(Math.max(0.001, (old(id) ? 1.25 : f) * away)); d.updateMatrix(); nodes.setMatrixAt(k, d.matrix);
+      });
+      nodes.instanceMatrix.needsUpdate = true; grown.opacity = 0.01 + 0.2 * g;
+    };
+    growFrame(0);
+    // le fil en texte, coupé à ce que le modèle peut lire
+    const ribbon = tex(canvasTex(10, 2.7, (c, cw, ch) => {
+      c.fillStyle = 'rgba(10,6,36,.94)'; rr(c, 0, 0, cw, ch, 18); c.fill();
+      font(c, 23, 700); c.fillStyle = '#fff'; c.fillText(T('Sans outils, le modèle ne lit que 62 % du fil', 'Without tools, the model reads only 62 % of the thread'), 30, 46);
+      const x0 = 30, w = cw - 60, cut = x0 + w * 0.621;
+      for (let k = 0; k < 7; k++) {                    // lignes de texte stylisées, ternes après la coupe
+        let x = x0;
+        for (let m = 0; x < x0 + w - 8; m++) {
+          const len = Math.min(14 + rnd(k * 50 + m) * 46, x0 + w - x);
+          c.fillStyle = x + len <= cut ? ['#9aa5ff', '#5fe0cc', '#ffb37f'][(k + m) % 3] : 'rgba(255,255,255,.13)';
+          rr(c, x, 72 + k * 19, len, 9, 4); c.fill(); x += len + 8;
+        }
+      }
+      c.fillStyle = '#ff7a7a'; c.fillRect(cut + 2, 62, 4, 142);
+      font(c, 17, 600, MONO); c.fillStyle = '#c4caff'; c.fillText(T('66 502 caractères lus', '66,502 characters read'), x0, 238);
+      c.textAlign = 'right'; c.fillStyle = '#ff9a9a'; c.fillText(T('coupé sur 107 006', 'cut out of 107,006'), x0 + w, 238);
+    }));
+    card(ribbon, 10, 2.7, 0, Z - 20.4, { tilt: 10, y: 0.22 });   // presque à plat : il ne cache pas les barres
+    // résultats sur le grand fil, en barres 3D : copilote v2 contre le même modèle avec le texte coupé.
+    // Rappel et précision vont de 0 à 1 ; le temps a sa propre échelle, en secondes (la plus haute barre = 334 s).
+    const H = 3, bz = Z - 28.6;
+    const fr = (t: string) => (o.lang === 'fr' ? t.replace('.', ',') : t);
+    const flat = (w: number, h: number, x: number, z: number, draw: (c: Ctx, cw: number) => void) => {
+      const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, h, 1, 2)), mat({ map: tex(canvasTex(w, h, draw)), transparent: true }));
+      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); scene.add(m);
+    };
+    const duel: [string, string, number, [number, string][]][] = [
+      [T('Rappel', 'Recall'), T('de 0 à 1', 'from 0 to 1'), -3.9, [[0.907, fr('0.907')], [0.476, fr('0.476')]]],
+      [T('Précision', 'Precision'), T('de 0 à 1', 'from 0 to 1'), 0, [[0.927, fr('0.927')], [0.306, fr('0.306')]]],
+      [T('Temps médian', 'Median time'), T('plus court = mieux', 'shorter is better'), 3.9, [[34.8 / 333.9, '35 s'], [1, '334 s']]],
+    ];
+    const barGeo = keep(new THREE.BoxGeometry(1.3, 1, 1.3, 1, 6, 1)), barEdge = keep(new THREE.EdgesGeometry(barGeo));
+    duel.forEach(([name, sub, gx, vals]) => {
+      vals.forEach(([v, text], k) => {
+        const x = gx + (k - .5) * 1.75, col = [C.tealL, '#ff7a7a'][k];
+        const b = new THREE.Mesh(barGeo, mat({ color: col, transparent: true, opacity: .93 }));
+        b.position.set(x, v * H / 2, bz); b.userData.h = v * H; b.userData.ch = i + 0.85; scene.add(b); bars.push(b);   // elles montent une fois le graphe passé
+        b.add(new THREE.LineSegments(barEdge, lineMat('#ffffff', .6)));
+        const lv = label(text, '#ffffff', 36, 1.6, 0.6); lv.position.set(x, v * H + 0.75, bz); lv.userData.bar = b; scene.add(lv); billboards.push(lv);
+        const ln = label([T('copilote v2', 'copilot v2'), T('texte coupé', 'cut text')][k], col, 20, 1.7, 0.4); ln.position.set(x, 0.3, bz + 1.05); scene.add(ln); billboards.push(ln);
+      });
+      flat(3.8, 1.1, gx, bz + 2.5, (c, cw) => {
+        c.textAlign = 'center'; font(c, 36, 750); c.fillStyle = '#fff'; c.fillText(name, cw / 2, 46);
+        font(c, 21, 500); c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText(sub, cw / 2, 84);
+      });
+    });
+    const thr = new THREE.Mesh(keep(new THREE.BoxGeometry(7.4, 0.045, 0.045)), mat({ color: C.orangeL }));   // seuil de 0,90
+    thr.position.set(-1.95, 0.9 * H, bz + 0.72); scene.add(thr);
+    flat(10.6, 0.7, 0, bz + 3.75, (c, cw) => {
+      c.textAlign = 'center'; font(c, 26, 600); c.fillStyle = C.orangeL;
+      c.fillText(T('Les 4 seuils sont atteints (p = 0,0005) : hypothèse acceptée sur le grand fil', 'All 4 thresholds are met (p = 0.0005): hypothesis accepted on the large thread'), cw / 2, 46);
+    });
+    for (const [id, dy] of [['ME05', .4], ['R06', .4], ['T57', .4]] as [string, number][]) {
+      const l = label(id, ['#c4caff', '#a8f3e7', '#ffd2b0'][kindOf(id)], 30, 1.0, 0.32); const p = P.get(id)!; l.position.set(p.x, p.y + dy, p.z); scene.add(l); billboards.push(l);
+    }
+    note(T('Liens blancs : le fil de la v1', 'White links: the v1 thread'), -1, Z - 10, T('tout le reste est nouveau', 'everything else is new'), P.get('ME05')!);
+    note(T('Le vrai graphe, 282 liens', 'The real graph, 282 links'), 1, Z - 13, 'data/gpca-xl/gold-links.csv', P.get('T30')!);
+    note(T('Le copilote lit 5 fois moins', 'The copilot reads 5 times less'), -1, Z - 21, T('3 510 tokens contre 17 792, par appel', '3,510 tokens against 17,792, per call'), new THREE.Vector3(-4.6, 0.36, Z - 20.4));
+    note(T('Aussi essayé sur une voiture', 'Also tried on a car'), 1, Z - 20, T('Simple Vehicle Model : testé, pas mesuré', 'Simple Vehicle Model: tested, not measured'));
+    note(T('Identifiants inventés : 0 vs 16', 'Made-up identifiers: 0 vs 16'), 1, Z - 30, T('copilote : 0/297 · texte coupé : 16/953', 'copilot: 0/297 · cut text: 16/953'), new THREE.Vector3(3.03, 0.35, bz));
+  }
+
+  // ═════════ 10. FIN ═════════
+  {
+    const i = N - 1, Z = z0(i);
     const fin = text3d(T('Le fil complet', 'The whole thread'), 1.6, 11, mat({ vertexColors: true }), lambert({ vertexColors: true, color: '#8d93c4' }), 0.8, true);
     fin.position.set(0, 0.02, Z - 13); scene.add(fin);
     groundShadow(12, 3, 0.6, Z - 14.3, .85);
@@ -944,7 +1209,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     U.uCamZ.value = camera.position.z;
     // impulsions le long du fil
     for (let k = 0; k < PULSES; k++) {
-      const u = ((time * 0.012 + k / PULSES) % 1);
+      const u = ((time * 0.009 + k / PULSES) % 1);
       threadCurve.getPointAt(1 - u, dum.position); dum.position.y = 0.06;
       dum.scale.setScalar(0.7 + 0.5 * Math.sin(time * 3 + k)); dum.updateMatrix(); pulses.setMatrixAt(k, dum.matrix);
     }
@@ -959,10 +1224,13 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     // graphe : flottement doux et chemin d'impact qui pulse
     if (graph.hiMat) graph.hiMat.opacity = 0.35 + 0.65 * Math.pow(Math.max(0, Math.sin(time * 1.3)), 2);
     // barres : montent quand on arrive sur le chapitre
-    const evalNear = THREE.MathUtils.clamp((s - (6 * L - 14)) / 10, 0, 1);
-    bars.forEach((b) => { b.scale.y = Math.max(0.001, b.userData.h * evalNear); b.position.y = b.scale.y / 2; });
+    const near = (ch: number) => THREE.MathUtils.clamp((s - (ch * L - 14)) / 10, 0, 1);
+    bars.forEach((b) => { b.scale.y = Math.max(0.001, b.userData.h * near(b.userData.ch)); b.position.y = b.scale.y / 2; });
+    agentFrame(time);
+    growFrame(near(9));
     billboards.forEach((b) => {
       b.quaternion.copy(camera.quaternion);
+      b.scale.setScalar(Math.max(0.001, THREE.MathUtils.smoothstep(camera.position.z - b.position.z, 3, 6)));   // une étiquette tout près ne cache pas la suite
       const bar = b.userData.bar as THREE.Mesh | undefined;
       if (bar) b.position.y = bar.scale.y + 0.75;
     });
@@ -974,9 +1242,11 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
   }
 
   return {
-    start() {
+    start(k) {
       if (running) return;
-      running = true; clock.reset(); intro = 0; s = target = 0;
+      running = true; clock.reset();
+      intro = k === undefined ? 0 : 1;
+      s = target = k === undefined ? 0 : STOPS[THREE.MathUtils.clamp(k, 0, N - 1)];
       raf = requestAnimationFrame(frame);
     },
     stop() { running = false; cancelAnimationFrame(raf); raf = 0; },

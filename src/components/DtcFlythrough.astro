@@ -1,17 +1,20 @@
 ---
-// Survol 3D de Digital Thread Copilot : un clic sur la carte du projet ouvre un plein écran où l'on survole
+// Survol 3D de Digital Thread Copilot, en plein écran sur sa page (/projects/digital-thread-copilot/) : on survole
 // le fil numérique du projet, posé comme une longue page sur une piste qui se courbe au loin.
-// La scène (three.js) est dans src/scripts/dtc-flythrough.ts et n'est chargée qu'au premier clic.
-// Molette, glisser ou flèches pour avancer ; menu des chapitres à gauche ; Échap pour fermer.
-// Ctrl/Cmd + clic sur la carte ouvre toujours la documentation dans un nouvel onglet.
+// La scène (three.js) est dans src/scripts/dtc-flythrough.ts.
+// Molette, glisser ou flèches pour avancer ; menu des chapitres à gauche ; Échap ou × pour revenir aux projets.
 import { url } from '../utils';
 const docs = 'https://tsp-uc3m.github.io/digital-thread-copilot/';
 const chapters: [string, string][] = [
   ['Ouverture', 'Opening'], ['Exigences', 'Requirements'], ['Modèle SysML v2', 'SysML v2 model'], ['Tests', 'Tests'],
-  ['Graphe de connaissances', 'Knowledge graph'], ['Copilote', 'Copilot'], ['Évaluation', 'Evaluation'], ['Le fil complet', 'The whole thread'],
+  ['Graphe de connaissances', 'Knowledge graph'], ['Copilote', 'Copilot'], ['Évaluation v1', 'Evaluation v1'],
+  ['Version 2', 'Version 2'], ['Résultats v2', 'Results v2'], ['À l’échelle', 'At scale'], ['Le fil complet', 'The whole thread'],
 ];
 ---
-<dialog class="fly" aria-label="Digital Thread Copilot" data-base={url('/').replace(/\/$/, '')}>
+<main class="fly" data-base={url('/').replace(/\/$/, '')}>
+  <h1 class="sr">Digital Thread Copilot</h1>
+  <p class="sr" data-l="fr">Survol 3D du projet : exigences, modèle SysML v2, tests, graphe de connaissances, copilote, puis la version 2 et ses résultats. Tout est aussi expliqué dans la documentation.</p>
+  <p class="sr" data-l="en">3D flythrough of the project: requirements, SysML v2 model, tests, knowledge graph, copilot, then version 2 and its results. The documentation explains it all as text.</p>
   <div class="fly-gl" aria-hidden="true"></div>
 
   <header class="fly-top">
@@ -39,87 +42,112 @@ const chapters: [string, string][] = [
     <button class="fly-btn glass" type="button" data-ch="0"><span data-l="fr">Recommencer</span><span data-l="en">Fly again</span></button>
   </div>
 
+  <p class="fly-fail">
+    <span data-l="fr">La 3D ne peut pas s’afficher sur cet appareil.</span><span data-l="en">3D cannot be displayed on this device.</span>
+  </p>
+  <noscript><p class="fly-fail" style="display:block"><a href={docs}>Digital Thread Copilot : documentation</a></p></noscript>
+
   <div class="fly-load" aria-hidden="true"><i></i></div>
-  <button class="fly-close" type="button" aria-label="Fermer / Close">×</button>
+  <button class="fly-lang" type="button" aria-label="Changer de langue / Switch language"><span data-v="fr">FR</span> / <span data-v="en">EN</span></button>
+  <a class="fly-close" href={url('/projects/')} aria-label="Retour aux projets / Back to projects">×</a>
   <div class="fly-progress" aria-hidden="true"><i></i></div>
+</main>
+<dialog class="fly-player" aria-label="Démo vidéo / Demo video">
+  <button type="button" aria-label="Fermer / Close">×</button>
+  <video controls playsinline preload="none" data-src={url('/images/projects/dtc/dtc-demo.mp4')} poster={url('/images/projects/dtc/dtc-demo-poster.webp')}></video>
 </dialog>
 
 <script>
   import type { Fly, Lang } from '../scripts/dtc-flythrough';
 
-  const dlg = document.querySelector<HTMLDialogElement>('dialog.fly')!;
-  const gl = dlg.querySelector<HTMLElement>('.fly-gl')!;
-  const bar = dlg.querySelector<HTMLElement>('.fly-progress i')!;
-  const items = [...dlg.querySelectorAll<HTMLButtonElement>('.fly-index button')];
+  const root = document.documentElement;
+  const fly3d = document.querySelector<HTMLElement>('.fly')!;
+  const gl = fly3d.querySelector<HTMLElement>('.fly-gl')!;
+  const bar = fly3d.querySelector<HTMLElement>('.fly-progress i')!;
+  const items = [...fly3d.querySelectorAll<HTMLButtonElement>('.fly-index button')];
+  const close = fly3d.querySelector<HTMLAnchorElement>('.fly-close')!;
+  const player = document.querySelector<HTMLDialogElement>('dialog.fly-player')!;
+  const video = player.querySelector('video')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let fly: Fly | null = null, flyLang: Lang | null = null;
-  const lang = (): Lang => (document.documentElement.dataset.lang === 'en' ? 'en' : 'fr');
+  let fly: Fly | null = null;
+  const lang = (): Lang => (root.dataset.lang === 'en' ? 'en' : 'fr');
 
   function onProgress(p: number, ch: number) {
     bar.style.transform = `scaleX(${p})`;
-    items.forEach((b, i) => b.classList.toggle('on', i === ch));
-    dlg.classList.toggle('at-end', p > 0.97);
-    dlg.classList.toggle('moved', p > 0.02);
+    items.forEach((b, i) => { b.classList.toggle('on', i === ch); if (i === ch) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+    fly3d.classList.toggle('at-end', p > 0.97);
+    fly3d.classList.toggle('moved', p > 0.02);
   }
 
-  async function open() {
-    dlg.showModal();
-    document.documentElement.style.overflow = 'hidden';
-    dlg.classList.remove('at-end', 'moved');
-    if (!fly || flyLang !== lang()) {
-      dlg.classList.add('loading');
-      fly?.dispose();
+  // chapitre donné : on y arrive directement (changement de langue, lien #7) ; sinon, plongeon d'ouverture
+  async function open(chapter?: number) {
+    fly3d.classList.add('loading');
+    try {
       const { createFly } = await import('../scripts/dtc-flythrough');
-      if (!dlg.open) { dlg.classList.remove('loading'); return; }
-      fly = createFly(gl, { lang: lang(), base: dlg.dataset.base ?? '', reduced, onProgress });
-      flyLang = lang();
-      dlg.classList.remove('loading');
+      fly?.stop(); fly?.dispose();
+      fly = createFly(gl, { lang: lang(), base: fly3d.dataset.base ?? '', reduced, onProgress });
+      fly.start(chapter);
+    } catch (e) {
+      console.error(e);
+      fly = null; fly3d.classList.add('failed');       // pas de WebGL : on renvoie vers la documentation et la démo
     }
-    fly.start();
+    fly3d.classList.remove('loading');
   }
 
-  dlg.addEventListener('wheel', (e) => {
+  fly3d.addEventListener('wheel', (e) => {
     e.preventDefault();
     const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-    fly?.scrollBy(d * 0.022);
+    fly?.scrollBy(d * 0.028);
   }, { passive: false });
   let dragY: number | null = null;
-  dlg.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('a, button')) dragY = e.clientY; });
-  dlg.addEventListener('pointermove', (e) => { if (dragY === null) return; fly?.scrollBy((dragY - e.clientY) * 0.06); dragY = e.clientY; });
+  fly3d.addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('a, button')) dragY = e.clientY; });
+  fly3d.addEventListener('pointermove', (e) => { if (dragY === null) return; fly?.scrollBy((dragY - e.clientY) * 0.06); dragY = e.clientY; });
   const up = () => { dragY = null; };
-  dlg.addEventListener('pointerup', up); dlg.addEventListener('pointercancel', up);
-  dlg.addEventListener('keydown', (e) => {
-    if (!fly) return;
+  fly3d.addEventListener('pointerup', up); fly3d.addEventListener('pointercancel', up);
+  addEventListener('keydown', (e) => {
+    if (player.open || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'Escape') { close.click(); return; }
+    if (!fly || (e.key === ' ' && (e.target as HTMLElement).closest('a, button'))) return;
     if (['ArrowDown', 'ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); fly.goChapter(fly.chapter() + 1); }
     if (['ArrowUp', 'ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); fly.goChapter(fly.chapter() - 1); }
     if (e.key === 'Home') fly.goChapter(0);
     if (e.key === 'End') fly.goChapter(99);
   });
-  dlg.querySelectorAll<HTMLButtonElement>('[data-ch]').forEach((b) => b.addEventListener('click', () => fly?.goChapter(Number(b.dataset.ch))));
-  dlg.querySelector('.fly-close')!.addEventListener('click', () => dlg.close());
-  dlg.addEventListener('close', () => { fly?.stop(); document.documentElement.style.overflow = ''; });
+  fly3d.querySelectorAll<HTMLButtonElement>('[data-ch]').forEach((b) => b.addEventListener('click', () => fly?.goChapter(Number(b.dataset.ch))));
 
-  // ouverture : clic sur la carte DTC (sauf le bouton de démo et les clics avec Ctrl/Cmd/Maj/molette)
-  const card = [...document.querySelectorAll<HTMLAnchorElement>('a.card.project')].find((a) => a.href.includes('digital-thread-copilot'));
-  const demo = card?.querySelector<HTMLButtonElement>('.demo');
-  card?.addEventListener('click', (e) => {
-    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    if ((e.target as HTMLElement).closest('.demo')) return;
-    e.preventDefault();
-    open();
+  // langue : la scène est redessinée dans l'autre langue, au même chapitre
+  fly3d.querySelector('.fly-lang')!.addEventListener('click', () => {
+    const next = lang() === 'en' ? 'fr' : 'en';
+    root.dataset.lang = root.lang = next;
+    try { localStorage.setItem('lang', next); } catch (e) {}
+    if (fly) open(fly.chapter());
   });
-  dlg.querySelector('[data-fly-demo]')?.addEventListener('click', () => { dlg.close(); demo?.click(); });
-  // test et aperçu : /projects#survol ouvre directement le survol
-  if (location.hash === '#survol' || location.hash === '#flythrough') open();
+
+  // vidéo de démo : la scène s'arrête pendant la lecture
+  fly3d.querySelectorAll('[data-fly-demo]').forEach((b) => b.addEventListener('click', () => {
+    video.src = video.dataset.src!;
+    player.showModal();
+    video.play().catch(() => {});
+  }));
+  player.querySelector('button')!.addEventListener('click', () => player.close());
+  player.addEventListener('click', (e) => { if (e.target === player) player.close(); });
+  player.addEventListener('close', () => { video.pause(); video.removeAttribute('src'); video.load(); });
+
+  const asked = /^#(\d+)$/.exec(location.hash);        // lien direct vers un chapitre : /projects/digital-thread-copilot/#7
+  open(asked ? Number(asked[1]) : undefined);
 </script>
 
 <style>
   .fly {
     --teal: #5fe0cc; --indigo: #9aa5ff; --orange: #ffb37f;
-    padding: 0; margin: 0; border: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; overflow: hidden;
+    position: fixed; inset: 0; overflow: hidden;
     background: #070818; color: #eef0ff; touch-action: none; user-select: none; -webkit-user-select: none;
   }
-  .fly::backdrop { background: #070818; }
+  .sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fly-fail { display: none; position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(80vw, 420px); margin: 0; text-align: center; }
+  .fly.failed .fly-fail { display: block; }
+  .fly.failed :is(.fly-index, .fly-hint, .fly-progress, .fly-end [data-ch]) { display: none; }
+  .fly.failed .fly-end { opacity: 1; pointer-events: auto; bottom: 40%; transform: translate(-50%, 0); }
   .fly-gl, .fly-gl :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   /* légendes des marges (créées par dtc-flythrough.ts) : texte HTML net, souligné par le fil qui part vers la piste */
   .fly-gl :global(.fly-notes) { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -183,7 +211,17 @@ const chapters: [string, string][] = [
   }
   .fly-btn.solid { color: #0b0d22; border: 0; background: linear-gradient(90deg, var(--teal), var(--indigo) 60%, var(--orange)); }
   .fly-btn:hover { transform: translateY(-2px); }
+  .fly-lang {
+    position: absolute; right: 74px; top: 16px; height: 44px; padding: 0 16px; border-radius: 999px; z-index: 2; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.2); background: rgba(12,14,40,.6); color: rgba(255,255,255,.5); font: 600 .8rem system-ui, sans-serif; letter-spacing: .04em;
+  }
+  :global(html:not([data-lang="en"])) .fly-lang [data-v="fr"], :global(html[data-lang="en"]) .fly-lang [data-v="en"] { color: #fff; }
+  .fly-player { padding: 0; border: 0; background: transparent; width: min(92vw, 1100px); max-width: none; overflow: visible; }
+  .fly-player::backdrop { background: rgba(5,5,8,.85); }
+  .fly-player video { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; background: #000; }
+  .fly-player button { position: absolute; right: 0; top: -52px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2); background: rgba(12,14,40,.8); color: #fff; font-size: 1.4rem; line-height: 1; cursor: pointer; }
   .fly-close {
+    display: grid; place-items: center; text-decoration: none;
     position: absolute; right: 18px; top: 16px; width: 44px; height: 44px; border-radius: 50%; z-index: 2;
     border: 1px solid rgba(255,255,255,.2); background: rgba(12,14,40,.6); color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer;
   }
@@ -200,9 +238,9 @@ const chapters: [string, string][] = [
     .fly-index button { padding: 8px 2px; }
     .fly-index button span, .fly-index button::before { display: none; }
     .fly-index button b { font-size: .72rem; }
-    .fly-top .fly-kind { display: none; }
+    .fly-top .fly-kind, .fly-top .fly-name { display: none; }
     .fly-top { left: 16px; top: 16px; font-size: .85rem; }
-    .fly-hint { bottom: 64px; }
+    .fly-hint { bottom: 64px; white-space: nowrap; }
     .fly-end { bottom: 64px; }
   }
 </style>

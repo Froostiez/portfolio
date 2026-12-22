@@ -6,6 +6,7 @@ const {
   title = 'Ferdinand Lacroix',
   description = 'Portfolio et laboratoire d’expériences de Ferdinand Lacroix, élève ingénieur à Télécom SudParis.',
   hero = false, bilingual = false,
+  nav = true,   // false : page plein écran avec sa propre barre (survol 3D)
   // Aperçu des liens : image propre à la page (chemin dans public/, générée par scripts/og.py), sinon og.png
   image = '/og.png', imageAlt = 'Ferdinand Lacroix · Portfolio & Lab', imageWidth = 1200, imageHeight = 630,
   noindex = false,
@@ -67,7 +68,7 @@ const person = {
     )}
   </head>
   <body class:list={{ 'has-hero': hero }}>
-    <Nav overlay={hero} bilingual={bilingual} />
+    {nav && <Nav overlay={hero} bilingual={bilingual} />}
     <slot />
   </body>
 </html>
