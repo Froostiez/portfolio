@@ -77,11 +77,16 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
     img.src = p.src;
     img.alt = p.alt[lang()];
     cap.textContent = p.place;
+    dlg.classList.remove('failed');
     // carrousel : un point par retouche de la même photo
     dots.replaceChildren(...(p.n > 1 ? Array.from({ length: p.n }, (_, k) => { const d = document.createElement('span'); if (k === p.k) d.className = 'on'; return d; }) : []));
     // précharge la suivante
     if (list.length > 1) new Image().src = list[(cur + 1) % list.length].src;
   };
+  img.addEventListener('error', () => {
+    dlg.classList.add('failed');
+    cap.textContent = lang() === 'en' ? 'This photo could not be loaded. Check your connection.' : 'Cette photo n’a pas pu être chargée. Vérifie ta connexion.';
+  });
   document.querySelectorAll('.shot').forEach((b) =>
     b.addEventListener('click', () => { show(list.findIndex((s) => s.g === +b.dataset.i)); dlg.showModal(); })
   );
@@ -161,7 +166,7 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
   .mosaic.js :global(.col) { flex: 1; min-width: 0; }
   .shot { display: block; width: 100%; padding: 0; margin: 0 0 12px; border: 0; background: var(--bg-2); border-radius: 10px; overflow: hidden; cursor: zoom-in; break-inside: avoid; }
   @media (scripting: none) { .shot img[data-srcset] { display: none; } }
-  .shot img { display: block; width: 100%; height: auto; transition: transform .5s ease, opacity .3s ease; }
+  .shot img { display: block; width: 100%; height: auto; color: var(--muted); font-size: .85rem; transition: transform .5s ease, opacity .3s ease; }
   .shot:hover img { transform: scale(1.03); }
   .shot { position: relative; }
   /* pictogramme carrousel (deux carrés superposés), comme Instagram */
@@ -179,6 +184,8 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
   .viewer::backdrop { background: rgba(5,5,8,.97); }
   .viewer figure { grid-column: 2; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
   .viewer img { max-width: 100%; max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); object-fit: contain; border-radius: 6px; }
+  .viewer.failed img { display: none; }
+  .viewer.failed figcaption { color: var(--text); font-size: 1rem; text-align: center; }
   .viewer figcaption { color: var(--muted); font-size: .85rem; min-height: 1.2em; }
   .nav-btn { width: 44px; height: 44px; justify-self: center; border-radius: 50%; border: 1px solid var(--line); background: rgba(24,23,34,.8); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
   .nav-btn:hover { border-color: rgba(255,255,255,.4); }
