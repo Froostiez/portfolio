@@ -25,7 +25,7 @@ const first = langs[0];
         {langs.map((l, i) => (
           <span class={`face ${i === 0 ? 'front' : 'back'}`} data-face={l}>
             <img src={i === 0 ? img[l] : undefined} data-src={i === 0 ? undefined : img[l]} alt={alt[l]} width="900" height="1272" loading={i === 0 ? 'lazy' : undefined} decoding="async" draggable="false" />
-            <span class="sticker" aria-hidden="true">{l.toUpperCase()}</span>
+            <span class="sticker" aria-hidden="true" data-tag={l.toUpperCase()}></span>
             <span class="sheen" aria-hidden="true"></span>
           </span>
         ))}
@@ -114,10 +114,11 @@ const first = langs[0];
     background: #0f0e14; opacity: var(--shade, 0);
   }
   .back::after { opacity: var(--shade-b, 0); }
+  .sticker::before { content: attr(data-tag); }
   .sticker {
     position: absolute; top: 8px; right: 8px; z-index: 1;
     display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
-    background: var(--accent); color: #15121f; font: 800 .72rem/1 system-ui, sans-serif; letter-spacing: .04em;
+    background: var(--accent); color: #15121f; font: 800 .75rem/1 system-ui, sans-serif; letter-spacing: .04em;
     transform: rotate(-12deg); box-shadow: 0 2px 6px rgba(0,0,0,.25);
   }
   /* épaisseur du papier, visible quand la feuille est de profil */
@@ -155,7 +156,7 @@ const first = langs[0];
   .pill.ghost { border-color: var(--line); color: var(--text); background: transparent; }
   .pill.ghost:hover { border-color: rgba(255,255,255,.35); }
   .code {
-    font-size: .7rem; letter-spacing: .06em; padding: 1px 6px; border-radius: 6px;
+    font-size: .75rem; letter-spacing: .06em; padding: 1px 6px; border-radius: 6px;
     background: rgba(255,255,255,.1); color: var(--accent);
   }
   .hint { margin: 18px 0 0; font-size: .8rem; color: var(--muted); opacity: .75; }

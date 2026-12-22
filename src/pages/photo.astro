@@ -57,14 +57,14 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
 
   <script type="application/json" data-viewer-photos set:html={listJson}></script>
   <dialog class="viewer" aria-label="Photo">
-    <button class="nav-btn close" type="button" aria-label="Fermer">×</button>
-    <button class="nav-btn prev" type="button" aria-label="Précédente">‹</button>
+    <button class="nav-btn close" type="button" aria-label="Fermer / Close">×</button>
+    <button class="nav-btn prev" type="button" aria-label="Précédente / Previous">‹</button>
     <figure>
       <img alt="" />
       <div class="dots" aria-hidden="true"></div>
       <figcaption></figcaption>
     </figure>
-    <button class="nav-btn next" type="button" aria-label="Suivante">›</button>
+    <button class="nav-btn next" type="button" aria-label="Suivante / Next">›</button>
   </dialog>
 </Base>
 
@@ -104,6 +104,15 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
     if (e.key === 'ArrowLeft') show(cur - 1);
     if (e.key === 'ArrowRight') show(cur + 1);
   });
+  // names of the photos follow the language of the page
+  const nameShots = () => document.querySelectorAll<HTMLElement>('.shot').forEach((b) => {
+    const alt = list.find((s) => s.g === +b.dataset.i!)!.alt[lang()];
+    b.setAttribute('aria-label', alt);
+    b.querySelector('img')!.alt = alt;
+  });
+  if (lang() === 'en') nameShots();
+  new MutationObserver(nameShots).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang'] });
+
   // The backdrop is only decoration: it waits for the photos of the first screen
   const bg = document.querySelector<HTMLImageElement>('.photo-bg img')!;
   const startBg = () => { bg.addEventListener('load', () => bg.classList.add('on'), { once: true }); bg.src = bg.dataset.src!; };
