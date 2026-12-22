@@ -1,9 +1,11 @@
 // Checks the content files while the site is built: a missing picture or translation stops the build
 // with a clear message, instead of putting a broken card online. Called by src/pages/sitemap.xml.ts.
 import { existsSync, readFileSync } from 'node:fs';
-import { experiments } from './experiments';
+import { categories, experiments } from './experiments';
 import { photos } from './photos';
-import { projects } from './projects';
+import { projects, type ProjectKind } from './projects';
+
+const kinds: ProjectKind[] = ['web', 'android', 'pro', 'course', 'lab'];
 
 /** Width and height written in the header of a .webp file. */
 function webpSize(path: string): [number, number] | null {
@@ -28,6 +30,11 @@ export function checkContent() {
     text(who, 'title', p.title);
     text(who, 'description', p.description);
     text(who, 'descriptionEn', p.descriptionEn);
+    if (!/^\d{4}/.test(p.year ?? '')) errors.push(`${who}: "year" must start with a year, such as 2026`);
+    if (!kinds.includes(p.kind)) errors.push(`${who}: "kind" must be one of ${kinds.join(', ')}`);
+    if (!p.stack?.length) errors.push(`${who}: "stack" is empty`);
+    if (p.video && !p.videoPoster) errors.push(`${who}: "videoPoster" is missing, the demo button would have no picture`);
+    if (p.link && !/^(https:\/\/|\/)/.test(p.link)) errors.push(`${who}: "link" must start with https:// or with /, not "${p.link}"`);
     if (p.linkLabel) text(who, 'linkLabelEn', p.linkLabelEn);
     for (const f of [p.logo, p.logoBack, p.watermark, p.background, p.backgroundAlt, p.titleImage, p.video, p.videoFr, p.videoPoster, p.videoPosterFr]) file(who, f);
     if (p.link?.startsWith('/')) {
@@ -56,8 +63,15 @@ export function checkContent() {
     for (const v of p.variants ?? []) file(who, `${dir}${v}.webp`);
   }
 
+  const slugs = new Set<string>();
   for (const e of experiments) {
-    const who = `experiments.ts, ${e.slug}`;
+    const who = `experiments.ts, ${e.slug || 'experiment without a slug'}`;
+    text(who, 'slug', e.slug);
+    if (slugs.has(e.slug)) errors.push(`${who}: slug used twice, one of the pages would disappear`);
+    slugs.add(e.slug);
+    if (!/^\d{4}-\d{2}/.test(e.date ?? '')) errors.push(`${who}: "date" must look like 2026-12`);
+    if (!categories[e.category]) errors.push(`${who}: "category" must be one of ${Object.keys(categories).join(', ')}`);
+    if (!e.tags?.length) errors.push(`${who}: "tags" is empty`);
     text(who, 'title', e.title);
     text(who, 'titleEn', e.titleEn);
     text(who, 'description', e.description);
