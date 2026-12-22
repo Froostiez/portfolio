@@ -13,27 +13,27 @@ const chapters: [string, string][] = [
 // Phone: the key message of each chapter, as plain text under the 3D (the panels of the scene are too small to read there).
 // The figures are the ones shown in the scene, see src/scripts/dtc-flythrough.ts.
 const messages: [string, string][] = [
-  ['Un copilote qui répond aux questions sur un projet d’ingénierie, en suivant le fil qui relie ses exigences, son modèle et ses tests. Cas d’étude : une pompe à perfusion médicale.',
+  ['Un copilote qui répond aux questions sur un projet d’ingénierie, en suivant le fil qui relie ses exigences, son modèle et ses tests. Cas d’étude : une pompe à perfusion médicale.',
    'A copilot that answers questions about an engineering project by following the thread that links its requirements, model and tests. Case study: a medical infusion pump.'],
   ['12 exigences de sécurité pour la pompe, relues par deux membres de l’équipe. Deux n’ont pas de test, exprès, pour la démo du copilote.',
    '12 safety requirements for the pump, checked by two team members. Two have no test, on purpose, for the copilot demo.'],
   ['L’architecture de la pompe en 14 éléments, écrite en SysML v2, un langage de modélisation. 24 liens disent quel élément satisfait quelle exigence.',
    'The architecture of the pump in 14 elements, written in SysML v2, a modelling language. 24 links say which element satisfies which requirement.'],
-  ['12 tests, tous réussis sur un modèle de référence. Un cube relie un test à l’exigence qu’il vérifie ; les deux colonnes vides sont les exigences sans test.',
+  ['12 tests, tous réussis sur un modèle de référence. Un cube relie un test à l’exigence qu’il vérifie ; les deux colonnes vides sont les exigences sans test.',
    '12 tests, all passed on a reference model. A cube links a test to the requirement it verifies; the two empty columns are the requirements without a test.'],
-  ['Tout est réuni dans un graphe de 50 artefacts. L’IA ne le lit jamais directement : elle ne peut qu’appeler des outils.',
+  ['Tout est réuni dans un graphe de 50 artefacts. L’IA ne le lit jamais directement : elle ne peut qu’appeler des outils.',
    'Everything is held in one graph of 50 artifacts. The AI never reads it directly: it can only call tools.'],
   ['On pose sa question dans un chat. Des outils déterministes cherchent la réponse, un garde-fou bloque les identifiants inventés, et rien n’est écrit sans confirmation.',
    'You ask your question in a chat. Deterministic tools find the answer, a guardrail blocks made-up identifiers, and nothing is written without confirmation.'],
-  ['20 questions, 180 exécutions. Le copilote n’invente aucun identifiant, contre 81,2 % pour le même modèle seul. Mais sa précision, 0,768, reste sous le seuil de 0,90 : hypothèse rejetée.',
-   '20 questions, 180 runs. The copilot makes up no identifier, against 81.2 % for the same model alone. But its precision, 0.768, stays under the 0.90 threshold: hypothesis rejected.'],
+  ['20 questions, 180 exécutions. Le copilote n’invente aucun identifiant, contre 81,2 % pour le même modèle seul. Mais sa précision, 0,768, reste sous le seuil de 0,90 : hypothèse rejetée.',
+   '20 questions, 180 runs. The copilot makes up no identifier, against 81.2 % for the same model alone. But its precision, 0.768, stays under the 0.90 threshold: hypothesis rejected.'],
   ['Un seul agent, 11 outils, et il choisit lui-même lesquels enchaîner. La v1 ne faisait qu’un appel par réponse.',
    'One agent, 11 tools, and it picks which ones to chain by itself. Version 1 made a single call per answer.'],
-  ['Mêmes 20 questions : la précision passe de 0,768 à 0,976 et les 4 seuils sont atteints. Le prix : 48 s par question au lieu de 30. La limite : un rappel de 0,833 sur 10 questions neuves.',
-   'Same 20 questions: precision goes from 0.768 to 0.976 and all 4 thresholds are met. The price: 48 s per question instead of 30. The limit: a recall of 0.833 on 10 new questions.'],
-  ['Le fil grandit : 60 exigences, 57 tests, 282 liens. Le copilote lit 5 fois moins de texte par appel et n’invente aucun identifiant.',
+  ['Mêmes 20 questions : la précision passe de 0,768 à 0,976 et les 4 seuils sont atteints. Le prix : 48 s par question au lieu de 30. La limite : un rappel de 0,833 sur 10 questions neuves.',
+   'Same 20 questions: precision goes from 0.768 to 0.976 and all 4 thresholds are met. The price: 48 s per question instead of 30. The limit: a recall of 0.833 on 10 new questions.'],
+  ['Le fil grandit : 60 exigences, 57 tests, 282 liens. Le copilote lit 5 fois moins de texte par appel et n’invente aucun identifiant.',
    'The thread grows: 60 requirements, 57 tests, 282 links. The copilot reads 5 times less text per call and makes up no identifier.'],
-  ['Un projet à trois : Ferdinand Lacroix, Elio Bonnenfant et Séléné Colle Conte. UC3M, 4 sprints Scrum, 63 issues.',
+  ['Un projet à trois : Ferdinand Lacroix, Elio Bonnenfant et Séléné Colle Conte. UC3M, 4 sprints Scrum, 63 issues.',
    'A project by three: Ferdinand Lacroix, Elio Bonnenfant and Séléné Colle Conte. UC3M, 4 Scrum sprints, 63 issues.'],
 ];
 ---
@@ -271,7 +271,7 @@ const messages: [string, string][] = [
   .fly.loading .fly-load { opacity: 1; }
   @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
   @media (prefers-reduced-motion: reduce) { .caret, .fly-hint { animation: none; } }
-  @media (max-width: 760px) {
+  @media (max-width: 760px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
     /* the 3D on top, the message to read under it */
     .fly { --read: min(262px, 48svh); }
     .fly-gl { bottom: var(--read); height: auto; }
@@ -294,5 +294,13 @@ const messages: [string, string][] = [
     .fly-top { left: 16px; top: 16px; font-size: .85rem; }
     .fly-hint { bottom: calc(var(--read) + 14px); white-space: nowrap; }
     .fly-end { bottom: calc(var(--read) + 16px); }
+  }
+  /* phone held sideways: the message beside the 3D */
+  @media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .fly { --side: 44%; }
+    .fly-gl { bottom: 0; right: var(--side); width: auto; }
+    .fly-read { left: auto; top: 0; width: var(--side); height: auto; padding: 72px 20px 0; border-top: 0; border-left: 1px solid rgba(255,255,255,.14); }
+    .fly-index { left: auto; width: var(--side); }
+    .fly-hint, .fly-end { left: 28%; bottom: 16px; max-width: 52vw; }
   }
 </style>
