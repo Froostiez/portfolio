@@ -3,7 +3,8 @@
   Clip-path reveal (effet 8 de la vidéo « 10 website effects », façon Metalab).
   1. Intro épinglée en haut de la page Projets : trois mots dispersés autour d'une fenêtre étroite ;
      en défilant, le clip-path de la fenêtre s'ouvre jusqu'au plein écran, les mots s'écartent et
-     passent dessous, puis le titre et la liste des projets apparaissent sur le visuel.
+     passent dessous, puis le titre et la liste des projets apparaissent sur le visuel, dérivent
+     lentement vers le haut, puis montent avec la page et s'effacent en montant.
   Au départ la fenêtre n'est qu'un trait vertical.
   2. Les cartes de la grille s'ouvrent à leur tour au défilement (clip-path inset → 0).
   Visuel : plis de soie sombres aux reflets violets, en WebGL (dégradé CSS si WebGL est absent).
@@ -81,14 +82,15 @@ const count = String(projects.length).padStart(2, '0');
   );
 
   /* ---------- défilement → ouverture de la fenêtre ---------- */
-  let progress = 0, scrollKick = 0, lastY = scrollY;
+  let scrollKick = 0, lastY = scrollY;
   function layout() {
     const r = root.getBoundingClientRect();
     const vh = innerHeight, vw = stage.clientWidth;
     const span = Math.max(1, r.height - vh);
-    const p = reduce.matches ? 1 : clamp(-r.top / span);
-    progress = p;
     const phone = vw < 700;
+    // l'ouverture occupe une distance fixe ; le reste de la section laisse le temps de lire l'intro
+    const open = Math.min(span, vh * (phone ? 1.3 : 1.9));
+    const p = reduce.matches ? 1 : clamp(-r.top / open);
     // fenêtre de départ : un simple trait vertical, qui s'élargit depuis rien (comme sur la vidéo)
     const w0 = 4;
     const top0 = vh * (phone ? .12 : .13), bot0 = vh * (phone ? .1 : .12);
@@ -101,13 +103,22 @@ const count = String(projects.length).padStart(2, '0');
     const push = Math.min(vw / 2 - side, vw * (phone ? .05 : .17));
     root.style.setProperty('--push', `${push.toFixed(1)}px`);
     root.style.setProperty('--e', e.toFixed(4));
-    root.style.setProperty('--t', ease(range(p, .7, .95)).toFixed(4));
+    root.style.setProperty('--t', ease(range(p, .66, .88)).toFixed(4));
     root.classList.toggle('pr-open', p > .82);
-    // une fois l'intro passée, la fenêtre (fixe) reste en fond de page : le titre et la liste s'effacent
-    // et le tissu s'assombrit un peu pour que les cartes restent lisibles
-    const leave = clamp((vh - r.bottom) / (vh * .25));
+    // pendant ce temps le contenu dérive lentement vers le haut, de plus en plus vite : on sent que la page avance
+    const x = reduce.matches ? 0 : range(-r.top, open * .8, span);
+    root.style.setProperty('--drift', `${(vh * .1 * x * x).toFixed(1)}px`);
+    // une fois l'intro passée, la fenêtre (fixe) reste en fond de page : le titre et la liste montent à la
+    // vitesse de la page (les cartes ne les rattrapent jamais) et s'effacent avant d'atteindre le menu ; le tissu s'assombrit
+    // un peu pour que les cartes restent lisibles
+    const rise = clamp(vh - r.bottom, 0, vh);
+    const leave = range(rise / vh, .02, .36);
+    root.style.setProperty('--rise', `${rise.toFixed(1)}px`);
     root.style.setProperty('--leave', leave.toFixed(4));
-    root.classList.toggle('pr-gone', leave > .5);
+    // le texte du haut est tout près du menu : il s'efface dès le début de la montée
+    root.style.setProperty('--leave-top', range(rise / vh, 0, .1).toFixed(4));
+    root.style.setProperty('--dim', clamp(rise / (vh * .25)).toFixed(4));
+    root.classList.toggle('pr-gone', leave > .8);
   }
   let queued = false;
   const onScroll = () => {
@@ -226,7 +237,7 @@ const count = String(projects.length).padStart(2, '0');
 </script>
 
 <style>
-  .pr { position: relative; height: 290vh; height: 290svh; background: var(--bg); }
+  .pr { position: relative; height: 300vh; height: 300svh; background: var(--bg); }
   .pr-stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
   .pr-still { height: 100vh; height: 100svh; }
 
@@ -253,7 +264,7 @@ const count = String(projects.length).padStart(2, '0');
   .pr-window { position: fixed; inset: 0; clip-path: inset(13% calc(50% - 2px) 12% calc(50% - 2px)); background: #05030c; will-change: clip-path; }
   /* trait de départ bien visible (clair sur le fond sombre), qui s'efface quand la fenêtre s'élargit */
   .pr-window::after { content: ''; position: absolute; inset: 0; background: var(--text); opacity: calc(1 - var(--e, 0) * 40); pointer-events: none; }
-  .pr-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transform: scale(calc(1.1 - var(--e, 0) * .1)); filter: brightness(calc(1 - var(--leave, 0) * .45)); }
+  .pr-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transform: scale(calc(1.1 - var(--e, 0) * .1)); filter: brightness(calc(1 - var(--dim, 0) * .45)); }
   .pr-nogl .pr-window {
     background:
       radial-gradient(60% 40% at 30% 30%, rgba(120, 92, 255, .55), transparent 70%),
@@ -262,17 +273,17 @@ const count = String(projects.length).padStart(2, '0');
   }
 
   /* contenu affiché une fois la fenêtre ouverte */
-  .pr-over { position: absolute; inset: 0; color: #fff; opacity: calc(var(--t, 0) * (1 - var(--leave, 0))); transform: translateY(calc((1 - var(--t, 0)) * 24px)); pointer-events: none; }
+  .pr-over { position: absolute; inset: 0; color: #fff; opacity: calc(var(--t, 0) * (1 - var(--leave, 0))); transform: translateY(calc((1 - var(--t, 0)) * 24px - var(--rise, 0px))); pointer-events: none; }
   .pr-open:not(.pr-gone) .pr-over { pointer-events: auto; }
   .pr-title {
-    position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); margin: 0;
+    position: absolute; left: 50%; bottom: 13%; transform: translate(-50%, calc(var(--drift, 0px) * -1)); margin: 0;
     font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif; font-weight: 300;
     font-size: clamp(2.6rem, 6vw, 6rem); line-height: .95; letter-spacing: -.02em; white-space: nowrap;
   }
   .pr-title > span > span { display: block; }
   .pr-title > span > span + span { padding-left: 1.6em; }
-  .pr-intro { position: absolute; right: 7vw; top: 20%; max-width: 30ch; margin: 0; font-size: .82rem; line-height: 1.5; color: rgba(255, 255, 255, .78); }
-  .pr-list { position: absolute; left: 3.5vw; bottom: 12%; }
+  .pr-intro { position: absolute; right: 7vw; top: 20%; max-width: 30ch; margin: 0; font-size: .82rem; line-height: 1.5; color: rgba(255, 255, 255, .78); opacity: calc(1 - var(--leave-top, 0)); transform: translateY(calc(var(--drift, 0px) * -.3)); }
+  .pr-list { position: absolute; left: 3.5vw; bottom: 12%; transform: translateY(calc(var(--drift, 0px) * -1)); }
   .pr-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   .pr-list button {
     font: inherit; font-size: .74rem; color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .06);
@@ -284,7 +295,7 @@ const count = String(projects.length).padStart(2, '0');
 
   /* téléphone : fenêtre plus large, mots plus serrés, liste masquée (le titre suffit) */
   @media (max-width: 700px) {
-    .pr { height: 230vh; height: 230svh; }
+    .pr { height: 250vh; height: 250svh; }
     .pr-w { font-size: clamp(2.2rem, 10vw, 4rem); }
     .pr-w1 { top: 16%; }
     .pr-w2 { top: 33%; }
@@ -302,7 +313,7 @@ const count = String(projects.length).padStart(2, '0');
     .pr { height: 100vh; height: 100svh; }
     .pr-stage { position: relative; }
     .pr-window { clip-path: none !important; }
-    .pr-over { opacity: 1; transform: none; pointer-events: auto; }
+    .pr-over { opacity: calc(1 - var(--leave, 0)); transform: translateY(calc(var(--rise, 0px) * -1)); }
     .pr-gl { transform: none; }
   }
 </style>
