@@ -6,6 +6,9 @@ import { photos } from './photos';
 import { projects, type ProjectKind } from './projects';
 
 const kinds: ProjectKind[] = ['web', 'android', 'pro', 'course', 'lab'];
+const titleStyles = ['vegamon', 'mysteria', 'fire', 'miette', 'dtc'];
+const groups = ['brush-reveal', 'galerie'];
+const hasBlank = (list: string[] = []) => !list.length || list.some((t) => !t?.trim());
 
 /** Width and height written in the header of a .webp file. */
 function webpSize(path: string): [number, number] | null {
@@ -32,10 +35,11 @@ export function checkContent() {
     text(who, 'descriptionEn', p.descriptionEn);
     if (!/^\d{4}/.test(p.year ?? '')) errors.push(`${who}: "year" must start with a year, such as 2026`);
     if (!kinds.includes(p.kind)) errors.push(`${who}: "kind" must be one of ${kinds.join(', ')}`);
-    if (!p.stack?.length) errors.push(`${who}: "stack" is empty`);
+    if (hasBlank(p.stack)) errors.push(`${who}: "stack" is empty or has an empty item`);
+    if (p.titleStyle && !titleStyles.includes(p.titleStyle)) errors.push(`${who}: "titleStyle" must be one of ${titleStyles.join(', ')}`);
     if (p.video && !p.videoPoster) errors.push(`${who}: "videoPoster" is missing, the demo button would have no picture`);
     if (p.link && !/^(https:\/\/|\/)/.test(p.link)) errors.push(`${who}: "link" must start with https:// or with /, not "${p.link}"`);
-    if (p.linkLabel) text(who, 'linkLabelEn', p.linkLabelEn);
+    if (p.linkLabel || p.linkLabelEn) { text(who, 'linkLabel', p.linkLabel); text(who, 'linkLabelEn', p.linkLabelEn); }
     for (const f of [p.logo, p.logoBack, p.watermark, p.background, p.backgroundAlt, p.titleImage, p.video, p.videoFr, p.videoPoster, p.videoPosterFr]) file(who, f);
     if (p.link?.startsWith('/')) {
       const path = p.link.replace(/\/$/, '');
@@ -71,7 +75,9 @@ export function checkContent() {
     slugs.add(e.slug);
     if (!/^\d{4}-\d{2}/.test(e.date ?? '')) errors.push(`${who}: "date" must look like 2026-12`);
     if (!categories[e.category]) errors.push(`${who}: "category" must be one of ${Object.keys(categories).join(', ')}`);
-    if (!e.tags?.length) errors.push(`${who}: "tags" is empty`);
+    if (hasBlank(e.tags)) errors.push(`${who}: "tags" is empty or has an empty item`);
+    if (![1, 2, 3].includes(e.stars)) errors.push(`${who}: "stars" must be 1, 2 or 3`);
+    if (e.group && !groups.includes(e.group)) errors.push(`${who}: "group" must be one of ${groups.join(', ')}`);
     text(who, 'title', e.title);
     text(who, 'titleEn', e.titleEn);
     text(who, 'description', e.description);
