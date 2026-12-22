@@ -1,0 +1,521 @@
+---
+// Fogged glass: a photo behind a cold, wet window. The cursor warms the pane, the mist evaporates
+// and the photo shows through, then the mist slowly comes back. Drops grow, merge and run down.
+// WebGL2, no library. Settings are in the CONFIG block of the script below.
+import { url } from '../../utils';
+
+const P = '/images/photo/';
+// focus = part of the photo kept in frame when it is cropped (0 to 1, from the top left corner)
+const scenes = [
+  { file: 'p50', focus: [0.5, 0.5], fr: 'Place', en: 'Square' },
+  { file: 'p11', focus: [0.5, 0.6], fr: 'Caténaires', en: 'Overhead lines' },
+  { file: 'p01', focus: [0.5, 0.72], fr: 'Tour', en: 'Tower' },
+];
+const PORTRAIT_START = 2; // the tall photo suits phones better
+---
+<section class="fog" data-fogged-glass data-portrait-start={PORTRAIT_START}>
+  <img class="fallback" src={url(P + scenes[0].file + '-thumb.webp')} alt="" />
+  <canvas aria-hidden="true"></canvas>
+  <div class="scrim" aria-hidden="true"></div>
+  <div class="content"><slot /></div>
+  <p class="hint" aria-hidden="true">
+    <span class="k-mouse"><span data-l="fr">Réchauffe la vitre</span><span data-l="en">Warm the glass</span></span>
+    <span class="k-touch"><span data-l="fr">Pose le doigt sur la vitre</span><span data-l="en">Put your finger on the glass</span></span>
+  </p>
+  <div class="scenes">
+    {scenes.map((s, i) => (
+      <button type="button" data-src={url(P + s.file + '.webp')} data-focus={s.focus.join(',')} aria-pressed={i === 0 ? 'true' : 'false'}>
+        <img src={url(P + s.file + '-thumb.webp')} alt="" width="44" height="44" />
+        <span class="sr" data-l="fr">{s.fr}</span><span class="sr" data-l="en">{s.en}</span>
+      </button>
+    ))}
+  </div>
+</section>
+
+<style>
+  .fog {
+    position: relative; width: 100%; height: 100svh; min-height: 480px; overflow: hidden;
+    color: #fff; background: #2a2428; touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  canvas, .fallback { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .fallback { object-fit: cover; filter: blur(22px); transform: scale(1.1); }
+  canvas { opacity: 0; transition: opacity .8s ease; }
+  .fog.ready canvas { opacity: 1; }
+  .scrim { position: absolute; left: 0; right: 0; top: 0; height: 20%; pointer-events: none; background: linear-gradient(to bottom, rgba(12,8,14,.4), transparent); }
+  .content { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+  .content :global(a), .content :global(button) { pointer-events: auto; }
+  .hint {
+    position: absolute; z-index: 2; left: 50%; top: 50%; margin: 0; transform: translate(-50%, -50%); pointer-events: none;
+    font-size: clamp(1.3rem, 2.4vw, 2rem); font-weight: 600; letter-spacing: -.01em; white-space: nowrap;
+    text-shadow: 0 1px 18px rgba(0,0,0,.35); opacity: 0; transition: opacity .9s ease;
+  }
+  .fog.ready:not(.touched) .hint { opacity: .92; }
+  .k-touch { display: none; }
+  @media (hover: none) { .k-touch { display: inline; } .k-mouse { display: none; } }
+  .scenes { position: absolute; z-index: 4; left: 28px; bottom: 32px; display: flex; gap: 10px; }
+  .scenes button {
+    width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; cursor: pointer; background: none;
+    opacity: .6; box-shadow: 0 0 0 1px rgba(255,255,255,.28); transition: opacity .25s ease, box-shadow .25s ease;
+  }
+  .scenes button:hover { opacity: 1; }
+  .scenes button[aria-pressed='true'] { opacity: 1; box-shadow: 0 0 0 2px #fff; }
+  .scenes img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .fog.no-gl .scenes, .fog.no-gl .hint { display: none; }
+  @media (max-width: 820px) { .scenes { left: 18px; bottom: 24px; } }
+</style>
+
+<script>
+  // ───────── CONFIG ─────────
+  const HEAT_RADIUS = 92;      // px, size of the warm spot around the cursor
+  const HEAT_FADE = 0.7;       // s, how long the glass stays warm
+  const EVAPORATE = 5.5;       // how fast warm mist disappears
+  const REFOG = 5;             // s, time for the mist to come back
+  const BEAD_AREA = 2300;      // one resting drop per this many px²
+  const MAX_RUNNERS = 13;      // drops running down at the same time
+  const RUN_EVERY = 1.1;       // s, mean delay between two running drops
+  const MAX_DPR = 2;
+
+  const QUAD = `#version 300 es
+  in vec2 a; out vec2 v; void main(){ v = a*.5+.5; gl_Position = vec4(a,0.,1.); }`;
+
+  const BLUR = `#version 300 es
+  precision highp float; in vec2 v; out vec4 o; uniform sampler2D t; uniform vec2 d;
+  void main(){ vec3 s=vec3(0.); float w=0.;
+    for(int i=-9;i<=9;i++){ float k=exp(-float(i*i)/24.); s+=texture(t,v+d*float(i)).rgb*k; w+=k; }
+    o=vec4(s/w,1.); }`;
+
+  // r = mist (0 clear, 1 fogged), g = heat
+  const SIM = `#version 300 es
+  precision highp float; in vec2 v; out vec4 o; uniform sampler2D t; uniform vec2 px,size,a,b; uniform float dt,on,rad,fill;
+  uniform float fade,evap,refog;
+  void main(){
+    vec2 c=texture(t,v).rg;
+    float n=texture(t,v+vec2(px.x,0.)).g+texture(t,v-vec2(px.x,0.)).g+texture(t,v+vec2(0.,px.y)).g+texture(t,v-vec2(0.,px.y)).g;
+    float heat=mix(c.g,n*.25,min(1.,dt*9.));
+    heat*=exp(-dt/fade);
+    vec2 p=v*size, ab=b-a; float h=clamp(dot(p-a,ab)/max(dot(ab,ab),1e-4),0.,1.);
+    float q=length(p-a-ab*h)/rad;
+    heat+=max(0.,exp(-q*q*2.2)-heat)*(1.-exp(-dt*16.))*on;
+    float f=c.r-smoothstep(.06,.8,heat)*evap*dt;
+    f+=dt/refog*(1.-smoothstep(.02,.2,heat))+fill*dt*2.2;
+    o=vec4(clamp(f,0.,1.),heat,0.,1.);
+  }`;
+
+  // One instanced quad per drop. d = x, y, width radius, height above the centre ; e = two shape seeds, kind
+  const DROP_V = `#version 300 es
+  in vec2 a; in vec4 d; in vec3 e; uniform vec2 size; out vec2 q; flat out vec4 s; flat out vec3 k;
+  void main(){ float r=d.z*1.25; vec2 p=vec2(a.x*r, a.y>0. ? a.y*d.w*1.12 : a.y*r);
+    q=p; s=d; k=e; vec2 c=(d.xy+p)/size*2.-1.; gl_Position=vec4(c,0.,1.); }`;
+  // Height of the water. Slope is 1 at the rim, so the slope alone gives an upside-down lens.
+  const DROP_F = `#version 300 es
+  precision highp float; in vec2 q; flat in vec4 s; flat in vec3 k; out vec4 o;
+  void main(){ vec2 p=q/s.z; float up=max(0.,q.y/s.w);
+    if(q.y>0.){ p.y=up; p.x/=mix(1.,.6,up*up*smoothstep(1.,2.2,s.w/s.z)); }
+    float an=atan(p.y,p.x);
+    float r=length(p)*(1.+(.09*sin(an*2.+k.x)+.06*sin(an*3.+k.y))*(1.-k.z*.7));
+    float h=(1.-r*r)*.5*s.z; if(h<=0.) discard; o=vec4(h,0.,0.,1.); }`;
+  // Same drops, drawn into the mist: they wipe it on their way (MIN blending)
+  const WIPE_F = `#version 300 es
+  precision highp float; in vec2 q; flat in vec4 s; flat in vec3 k; out vec4 o;
+  void main(){ float r=length(q/vec2(s.z,q.y>0.?s.w:s.z)); o=vec4(smoothstep(.72,1.12,r),9.,0.,1.); }`;
+
+  const VIEW = `#version 300 es
+  precision highp float; in vec2 v; out vec4 o;
+  uniform sampler2D p0,p1,a0,a1,b0,b1,fogT,dropT,micro;
+  uniform vec4 c0,c1; uniform vec2 size,res; uniform float mixK,dpr,tile;
+  vec2 m0(vec2 u){ return c0.xy+u*c0.zw; } vec2 m1(vec2 u){ return c1.xy+u*c1.zw; }
+  vec3 sharp(vec2 u){ return mix(texture(p0,m0(u)).rgb,texture(p1,m1(u)).rgb,mixK); }
+  vec3 soft(vec2 u){ return mix(texture(a0,m0(u)).rgb,texture(a1,m1(u)).rgb,mixK); }
+  vec3 wide(vec2 u){ return mix(texture(b0,m0(u)).rgb,texture(b1,m1(u)).rgb,mixK); }
+  float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+  float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+  void main(){
+    vec2 u=vec2(v.x,1.-v.y), px=v*size; float asp=size.x/size.y;
+    vec4 m=texture(micro,px/tile);
+    vec2 st=texture(fogT,v).rg;
+    float cloud=vn(px/210.)*.6+vn(px/70.+9.)*.4;
+
+    // the mist breaks up into beads at its edge instead of fading evenly
+    float f=smoothstep(.0,.62,st.r*1.35-m.b*.44-cloud*.3);
+    vec3 clear=mix(sharp(u),soft(u),smoothstep(.0,.35,f));
+    vec3 w=wide(u);
+    vec3 air=mix(vec3(dot(w,vec3(.3,.55,.15))),vec3(.80,.84,.90),.42);
+    vec3 mist=mix(w*1.04,air,.17+.13*cloud);
+    vec3 col=mix(clear,mist,f);
+
+    // fine condensation: tiny lenses in the mist
+    vec2 mn=(m.rg-.5)*2.;
+    float mc=m.a*smoothstep(.08,.5,st.r);
+    vec3 ml=soft(u-vec2(mn.x/asp,-mn.y)*.16);
+    col=mix(col,ml*1.05+.03,mc*.5);
+    col*=1.-mc*.16*smoothstep(-.1,.9,mn.y);
+
+    // drops
+    vec2 e=1./res; float h=texture(dropT,v).r;
+    vec2 g=vec2(texture(dropT,v+vec2(e.x,0.)).r-texture(dropT,v-vec2(e.x,0.)).r,
+                texture(dropT,v+vec2(0.,e.y)).r-texture(dropT,v-vec2(0.,e.y)).r)*.5*dpr;
+    float sh=texture(dropT,v+vec2(0.,2.5*dpr*e.y)).r;
+    col*=1.-.28*smoothstep(0.,2.,sh)*(1.-smoothstep(0.,.5,h));
+    float k=smoothstep(.0,.55,h);
+    if(k>0.){
+      float s=min(length(g),1.);
+      vec2 off=vec2(g.x/asp,-g.y)*(.30+.12*s*s);
+      vec3 r=mix(sharp(u+off),soft(u+off),.45);
+      r=r*1.12+.015;
+      r*=1.-.62*pow(s,3.5);                                   // dark rim (total reflection)
+      r*=mix(1.,.72,smoothstep(.0,1.,-g.y*.9));               // top of the drop looks at the ground
+      vec2 l=g-vec2(.42,-.50);                                // small window glint, top left
+      r+=vec3(1.,.98,.95)*.75*smoothstep(.20,.06,length(l*vec2(1.,1.25)))*smoothstep(1.2,3.,h);
+      col=mix(col,r,k);
+    }
+    col+=vec3(.05,.018,-.012)*smoothstep(.1,1.,st.g);         // faint warmth
+    vec2 vg=v-.5; col*=1.-.42*dot(vg,vg);
+    col+=(hash(gl_FragCoord.xy)-.5)/200.;
+    o=vec4(col,1.);
+  }`;
+
+  type Tex = WebGLTexture;
+  type Buf = { t: Tex; f: WebGLFramebuffer; w: number; h: number };
+  type Set3 = { photo: Tex; soft: Buf; wide: Buf; aspect: number; focus: number[] };
+  type Drop = { x: number; y: number; r: number; goal: number; a: number; b: number; len: number;
+    run: boolean; v: number; vt: number; next: number; drift: number; gap: number; dry: number };
+
+  function start(root: HTMLElement) {
+    const canvas = root.querySelector('canvas')!;
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+    if (!gl || !gl.getExtension('EXT_color_buffer_float')) { root.classList.add('no-gl'); return; }
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+    // ── GL helpers
+    const program = (vs: string, fs: string) => {
+      const p = gl.createProgram()!;
+      for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
+        const s = gl.createShader(type)!;
+        gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+      }
+      ['a', 'd', 'e'].forEach((n, i) => gl.bindAttribLocation(p, i, n));
+      gl.linkProgram(p);
+      const u: Record<string, WebGLUniformLocation | null> = {};
+      for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
+        const n = gl.getActiveUniform(p, i)!.name;
+        u[n] = gl.getUniformLocation(p, n);
+      }
+      return { p, u };
+    };
+    const blur = program(QUAD, BLUR), sim = program(QUAD, SIM), view = program(QUAD, VIEW);
+    const drop = program(DROP_V, DROP_F), wipe = program(DROP_V, WIPE_F);
+
+    const texture = (wrap: number, min: number) => {
+      const t = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return t;
+    };
+    const buffer = (w: number, h: number, half: boolean, wrap: number = gl.CLAMP_TO_EDGE): Buf => {
+      const t = texture(wrap, gl.LINEAR);
+      if (half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, w, h, 0, gl.RG, gl.HALF_FLOAT, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      const f = gl.createFramebuffer()!;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      return { t, f, w, h };
+    };
+    const free = (b?: Buf) => { if (b) { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); } };
+    const target = (b: Buf | null) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b ? b.f : null);
+      gl.viewport(0, 0, b ? b.w : canvas.width, b ? b.h : canvas.height);
+    };
+    const bind = (u: WebGLUniformLocation | null, unit: number, t: Tex) => {
+      gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit);
+    };
+
+    const corners = gl.createBuffer();
+    const plain = gl.createVertexArray(), many = gl.createVertexArray();
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    for (const vao of [plain, many]) {
+      gl.bindVertexArray(vao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    }
+    const instances = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    let data = new Float32Array(7 * 4096);
+    gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+    for (const [i, n, o] of [[1, 4, 0], [2, 3, 16]]) {
+      gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 28, o); gl.vertexAttribDivisor(i, 1);
+    }
+    const fullscreen = () => { gl.bindVertexArray(plain); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+
+    // ── Fine condensation, drawn once in a repeating tile: rg = slope, b = drying order, a = coverage
+    const TILE = 512;
+    const micro = texture(gl.REPEAT, gl.LINEAR_MIPMAP_LINEAR);
+    {
+      const px = new Uint8Array(TILE * TILE * 4), top = new Float32Array(TILE * TILE);
+      for (let i = 0; i < TILE * TILE; i++) { px[i * 4] = px[i * 4 + 1] = 128; px[i * 4 + 2] = 110 + Math.random() * 60; }
+      for (let n = 0; n < 9000; n++) {
+        const r = 1.1 + 3.1 * Math.pow(Math.random(), 4.5), cx = Math.random() * TILE, cy = Math.random() * TILE;
+        const order = Math.random() * 255, R = Math.ceil(r);
+        for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) {
+          const x = Math.floor(cx) + i, y = Math.floor(cy) + j;
+          const dx = (x + .5 - cx) / r, dy = (y + .5 - cy) / r, q = dx * dx + dy * dy, h = (1 - q) * r;
+          const k = ((y + TILE) % TILE) * TILE + ((x + TILE) % TILE);
+          if (q >= 1 || h <= top[k]) continue;
+          top[k] = h;
+          px[k * 4] = 128 + dx * 126; px[k * 4 + 1] = 128 + dy * 126; px[k * 4 + 2] = order;
+          px[k * 4 + 3] = 255 * Math.min(1, (1 - Math.sqrt(q)) * r * 1.2);
+        }
+      }
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, TILE, TILE, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+
+    // ── Photos: the sharp one plus two blurred copies
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('.scenes button')];
+    const sets: (Promise<Set3> | undefined)[] = [];
+    const load = (i: number) => sets[i] ??= (async () => {
+      const img = new Image();
+      img.src = buttons[i].dataset.src!;
+      await img.decode();
+      const photo = texture(gl.MIRRORED_REPEAT, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      const aspect = img.naturalWidth / img.naturalHeight;
+      const make = (from: Tex, width: number) => {
+        const w = width, h = Math.round(width / aspect);
+        const a = buffer(w, h, false, gl.MIRRORED_REPEAT), b = buffer(w, h, false, gl.MIRRORED_REPEAT);
+        gl.useProgram(blur.p); gl.disable(gl.BLEND);
+        target(a); bind(blur.u.t, 0, from); gl.uniform2f(blur.u.d, 1 / w, 0); fullscreen();
+        target(b); bind(blur.u.t, 0, a.t); gl.uniform2f(blur.u.d, 0, 1 / h); fullscreen();
+        free(a);
+        return b;
+      };
+      const long = Math.max(1, 1 / aspect);
+      const soft = make(photo, Math.round(720 / long)), wide = make(soft.t, Math.round(150 / long));
+      return { photo, soft, wide, aspect, focus: buttons[i].dataset.focus!.split(',').map(Number) };
+    })();
+
+    // ── Size
+    let w = 1, h = 1, dpr = 1, fog: Buf[] = [], water: Buf | undefined;
+    const drops: Drop[] = [];
+    const resize = () => {
+      const nw = Math.max(1, root.clientWidth), nh = Math.max(1, root.clientHeight), nd = Math.min(devicePixelRatio || 1, MAX_DPR);
+      if (nw === w && nh === h && nd === dpr) return;
+      w = nw; h = nh; dpr = nd;
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      fog.forEach(free); free(water);
+      fog = [0, 1].map(() => buffer(Math.ceil(w / 2.5), Math.ceil(h / 2.5), true));
+      for (const b of fog) { target(b); gl.clearColor(1, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+      water = buffer(canvas.width, canvas.height, true);
+      drops.length = 0;
+      seed();
+    };
+
+    // ── Drops (y goes down, in CSS pixels)
+    const make = (x: number, y: number, r: number, goal = r): Drop => ({
+      x, y, r, goal, a: rnd(0, 6.28), b: rnd(0, 6.28), len: 1, run: false, v: 0, vt: 0, next: 0, drift: 0, gap: 0, dry: 0,
+    });
+    const size = () => 1.8 + 8.2 * Math.pow(Math.random(), 3.6);
+    const settle = (grown: boolean) => {
+      for (let n = 0; n < 6; n++) {
+        const goal = size(), x = rnd(0, w), y = rnd(0, h);
+        if (drops.some((d) => (d.x - x) ** 2 + (d.y - y) ** 2 < (d.goal + goal + 1.5) ** 2)) continue;
+        drops.push(make(x, y, grown ? goal : .4, goal));
+        return;
+      }
+    };
+    const wanted = () => Math.min(1100, Math.round(w * h / BEAD_AREA));
+    const seed = () => { for (let i = wanted(); i > 0; i--) settle(true); };
+    const release = (d: Drop) => { d.run = true; d.goal = d.r = Math.max(d.r, rnd(6.5, 9.5)); d.v = 0; d.vt = rnd(60, 170); d.next = rnd(.2, .9); d.gap = rnd(12, 30); };
+
+    const ptr = { x: 0, y: 0, px: 0, py: 0, on: false, seen: false };
+    let nextRun = .3, melt = 0;
+
+    const stepDrops = (dt: number) => {
+      const born: Drop[] = [];
+      let runners = 0, resting = 0;
+      for (const d of drops) {
+        if (!d.run) {
+          resting++;
+          const q = ptr.on ? Math.hypot(d.x - ptr.x, d.y - ptr.y) / HEAT_RADIUS : 9;
+          if (q < 1) {                                            // warm glass: small drops dry, big ones let go
+            if (d.r > 6.2 && !reduced && Math.random() < dt * 1.6) release(d);
+            else { d.r -= dt * 3.2 * (1 - q); d.goal = d.r; }
+          } else if (d.dry) { d.r -= dt * d.dry; d.goal = d.r; }
+          else if (d.r < d.goal) d.r = Math.min(d.goal, d.r + dt * .8);
+          continue;
+        }
+        runners++;
+        if ((d.next -= dt) < 0) {                                 // it hesitates, then lets go again
+          d.vt = Math.random() < .3 ? rnd(4, 18) : rnd(70, 150) + d.r * rnd(6, 16);
+          d.next = rnd(.25, 1.1); d.drift = rnd(-.16, .16);
+        }
+        d.v += (d.vt - d.v) * Math.min(1, dt * (d.vt < d.v ? 7 : 3));
+        const dy = d.v * dt;
+        d.y += dy; d.x += d.drift * dy;
+        d.len += (1.15 + Math.min(1.5, d.v / 150) - d.len) * Math.min(1, dt * 6);
+        d.r -= dy * .0042;
+        if ((d.gap -= dy) < 0) {                                  // small beads left behind
+          d.gap = rnd(9, 46);
+          const r = rnd(1.1, 3.1), bead = make(d.x + rnd(-1.6, 1.6), d.y - d.r * d.len - r, r);
+          bead.dry = rnd(.08, .22);
+          born.push(bead);
+        }
+        for (const o of drops) {                                  // it swallows what it touches
+          if (o === d || o.r <= 0 || (o.run && o.r > d.r)) continue;
+          const ox = o.x - d.x, oy = o.y - d.y;
+          if (oy < -d.r * .5 || ox * ox + oy * oy > (d.r * .92 + o.r) ** 2) continue;
+          d.r = Math.min(15, Math.cbrt(d.r ** 3 + o.r ** 3 * .8));
+          d.drift += (ox / (d.r + o.r)) * .12;
+          o.r = 0;
+        }
+        if (d.r < 4) { d.run = false; d.goal = d.r; d.len = 1; d.dry = .05; }
+      }
+      for (let i = drops.length - 1; i >= 0; i--) if (drops[i].r < .35 || drops[i].y > h + 40) drops.splice(i, 1);
+      drops.push(...born);
+      if (resting < wanted() && Math.random() < dt * 22) settle(false);
+      if ((nextRun -= dt) < 0 && runners < MAX_RUNNERS) {
+        nextRun = rnd(.4, 1.6) * RUN_EVERY * Math.min(2, 1300 / w + .35);
+        const big = drops.filter((d) => !d.run && d.r > 5.5 && d.y < h * .7);
+        if (big.length && Math.random() < .55) release(big[Math.floor(Math.random() * big.length)]);
+        else { const d = make(rnd(0, w), -8, 7); release(d); drops.push(d); }
+      }
+      // melt water gathers under the warm spot and runs
+      const moved = Math.hypot(ptr.x - ptr.px, ptr.y - ptr.py);
+      if (ptr.on && (melt += moved) > 520 && runners < MAX_RUNNERS + 5) {
+        melt = rnd(-200, 150);
+        const d = make(ptr.x + rnd(-.6, .6) * HEAT_RADIUS, ptr.y + HEAT_RADIUS * rnd(.75, .95), 5); release(d); drops.push(d);
+      }
+    };
+
+    const upload = (only: (d: Drop) => boolean) => {
+      let n = 0;
+      if (data.length < drops.length * 7) {
+        data = new Float32Array(drops.length * 14);
+        gl.bindBuffer(gl.ARRAY_BUFFER, instances); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
+      }
+      for (const d of drops) if (only(d)) { data.set([d.x, h - d.y, d.r, d.r * d.len, d.a, d.b, d.run ? 1 : 0], n * 7); n++; }
+      gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, data.subarray(0, n * 7));
+      gl.bindVertexArray(many);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    };
+
+    // ── Frame
+    let from: Set3, to: Set3, fade = 1, ghost = -1;
+    const cover = (u: WebGLUniformLocation | null, s: Set3) => {
+      const k = w / h / s.aspect, sx = Math.min(1, k), sy = Math.min(1, 1 / k);
+      gl.uniform4f(u, (1 - sx) * s.focus[0], (1 - sy) * s.focus[1], sx, sy);
+    };
+    const step = (dt: number) => {
+      if (!reduced) stepDrops(dt);
+      gl.disable(gl.BLEND);
+      gl.useProgram(sim.p);
+      target(fog[1]);
+      bind(sim.u.t, 0, fog[0].t);
+      gl.uniform2f(sim.u.px, 1 / fog[0].w, 1 / fog[0].h);
+      gl.uniform2f(sim.u.size, w, h);
+      gl.uniform2f(sim.u.a, ptr.px, h - ptr.py); gl.uniform2f(sim.u.b, ptr.x, h - ptr.y);
+      gl.uniform1f(sim.u.dt, dt); gl.uniform1f(sim.u.on, ptr.on ? 1 : 0);
+      gl.uniform1f(sim.u.rad, HEAT_RADIUS * 1.25); gl.uniform1f(sim.u.fill, fade < 1 ? 1 : 0);
+      gl.uniform1f(sim.u.fade, HEAT_FADE); gl.uniform1f(sim.u.evap, EVAPORATE); gl.uniform1f(sim.u.refog, REFOG);
+      fullscreen();
+      gl.useProgram(wipe.p);
+      gl.uniform2f(wipe.u.size, w, h);
+      gl.enable(gl.BLEND); gl.blendEquation(gl.MIN);
+      upload((d) => d.run);
+      fog.reverse();
+      ptr.px = ptr.x; ptr.py = ptr.y;
+    };
+    const draw = () => {
+      gl.useProgram(drop.p);
+      target(water!);
+      gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform2f(drop.u.size, w, h);
+      gl.enable(gl.BLEND); gl.blendEquation(gl.MAX);
+      upload(() => true);
+      gl.disable(gl.BLEND);
+      gl.useProgram(view.p);
+      target(null);
+      const U = view.u;
+      ([[U.p0, from.photo], [U.p1, to.photo], [U.a0, from.soft.t], [U.a1, to.soft.t], [U.b0, from.wide.t], [U.b1, to.wide.t],
+        [U.fogT, fog[0].t], [U.dropT, water!.t], [U.micro, micro]] as const).forEach(([u, t], i) => bind(u, i, t));
+      cover(U.c0, from); cover(U.c1, to);
+      gl.uniform2f(U.size, w, h); gl.uniform2f(U.res, canvas.width, canvas.height);
+      gl.uniform1f(U.mixK, fade * fade * (3 - 2 * fade)); gl.uniform1f(U.dpr, dpr); gl.uniform1f(U.tile, TILE);
+      fullscreen();
+    };
+
+    // ── Loop
+    let raf = 0, last = 0, visible = true;
+    const loop = (ms: number) => {
+      raf = 0;
+      if (!visible || document.hidden || gl.isContextLost()) return;
+      const dt = Math.min(.05, Math.max(.001, (ms - last) / 1000));
+      last = ms;
+      if (fade < 1) { fade = Math.min(1, fade + dt / 1.1); if (fade === 1) from = to; }
+      // a warm spot crosses the glass once by itself, to show what to do
+      if (ghost >= 0 && !ptr.seen) {
+        ghost += dt;
+        const k = (ghost - .9) / 2.6;
+        if (k > 1) { ptr.on = false; ghost = -1; }
+        else if (k > 0) {
+          ptr.x = w * (.2 + .6 * k); ptr.y = h * (.5 + .13 * Math.sin(k * 7));
+          if (!ptr.on) { ptr.px = ptr.x; ptr.py = ptr.y; ptr.on = true; }
+        }
+      }
+      step(dt); draw();
+      raf = requestAnimationFrame(loop);
+    };
+    const play = () => { if (!raf && to) { last = performance.now(); raf = requestAnimationFrame(loop); } };
+
+    // ── Input
+    const move = (e: PointerEvent) => {
+      if ((e.target as Element).closest('a, button')) { ptr.on = false; return; }
+      const r = root.getBoundingClientRect();
+      ptr.x = e.clientX - r.left; ptr.y = e.clientY - r.top;
+      if (!ptr.on || !ptr.seen) { ptr.px = ptr.x; ptr.py = ptr.y; }
+      ptr.on = ptr.seen = true;
+      root.classList.add('touched');
+    };
+    root.addEventListener('pointermove', move);
+    root.addEventListener('pointerdown', move);
+    root.addEventListener('pointerleave', () => { ptr.on = false; });
+    for (const t of ['pointerup', 'pointercancel'] as const) root.addEventListener(t, (e) => { if (e.pointerType !== 'mouse') ptr.on = false; });
+
+    let asked = 0;
+    const select = async (i: number) => {
+      asked = i;
+      buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
+      const s = await load(i);
+      if (asked !== i || s === to) return;
+      from = fade < .5 ? from : to; to = s; fade = 0;
+    };
+    buttons.forEach((b, i) => b.addEventListener('click', () => select(i)));
+
+    const first = root.clientWidth < root.clientHeight ? Number(root.dataset.portraitStart) : 0;
+    asked = first;
+    buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(k === first)));
+    load(first).then((s) => {
+      from = to = s;
+      resize();
+      // a few seconds of rain before the first image, so that the glass already has its tracks
+      if (!reduced) { nextRun = 0; for (let i = 0; i < 260; i++) step(1 / 30); }
+      draw();
+      root.classList.add('ready');
+      if (!reduced) ghost = 0;
+      new ResizeObserver(() => { resize(); draw(); }).observe(root);
+      new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) play(); }).observe(root);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) play(); });
+      play();
+    }).catch(() => root.classList.add('no-gl'));
+    canvas.addEventListener('webglcontextlost', () => { root.classList.remove('ready'); root.classList.add('no-gl'); });
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-fogged-glass]').forEach(start);
+</script>

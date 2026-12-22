@@ -16,6 +16,7 @@ import MctsFire from '../../components/heroes/MctsFire.astro';
 import PhotoSpace from '../../components/heroes/PhotoSpace.astro';
 import PhotoTunnel from '../../components/heroes/PhotoTunnel.astro';
 import VideoHero from '../../components/heroes/VideoHero.astro';
+import FoggedGlass from '../../components/heroes/FoggedGlass.astro';
 import KineticName from '../../components/heroes/KineticName.astro';
 import HeroCopy from '../../components/heroes/HeroCopy.astro';
 import { experiments } from '../../content/experiments';
@@ -43,6 +44,7 @@ const demos: Record<string, any> = {
   'champ-de-flux': FlowField,
   'petales': Petals,
   'hero-video': VideoHero,
+  'vitre-embuee': FoggedGlass,
 };
 
 const { experiment } = Astro.props;
