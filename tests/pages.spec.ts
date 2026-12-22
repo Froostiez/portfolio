@@ -7,11 +7,23 @@ test('the sitemap lists every built page', () => {
   expect(pages.length).toBe(built.length);
 });
 
-test('published videos do not hold a GPS position', () => {
-  const videos = readdirSync('dist', { recursive: true }).map(String).filter((f) => f.endsWith('.mp4'));
-  expect(videos.length).toBeGreaterThan(0);
-  const located = videos.filter((f) => /[+-]\d{2}\.\d{3,}[+-]\d{3}\.\d{3,}/.test(readFileSync(`dist/${f}`, 'latin1')));
-  expect(located).toEqual([]);
+/** True when a video holds a position box, or an image the camera data (EXIF) that can hold one. */
+function mayTellWhere(path: string) {
+  const s = readFileSync(path, 'latin1');
+  // "loci" and "©xyz" are the two places where phones and editors write the position of a video
+  if (path.endsWith('.mp4')) return /loci\0\0\0\0|\xa9xyz/.test(s) || /[+-]\d{2}\.\d{3,}[+-]\d{3}\.\d{3,}/.test(s);
+  if (!path.endsWith('.webp')) return s.slice(0, 65536).includes('Exif\0\0') || s.includes('eXIf');
+  const b = Buffer.from(s, 'latin1');
+  for (let at = 12; at + 8 <= b.length; at += 8 + b.readUInt32LE(at + 4) + (b.readUInt32LE(at + 4) % 2)) {
+    if (b.toString('latin1', at, at + 4) === 'EXIF') return true;
+  }
+  return false;
+}
+
+test('published photos and videos do not tell where they were taken', () => {
+  const media = readdirSync('dist', { recursive: true }).map(String).filter((f) => /\.(mp4|webp|jpe?g|png)$/i.test(f));
+  expect(media.length).toBeGreaterThan(0);
+  expect(media.filter((f) => mayTellWhere(`dist/${f}`))).toEqual([]);
 });
 
 for (const path of pages) {
@@ -44,7 +56,7 @@ for (const path of pages) {
     const policy = await page.locator('meta[http-equiv="content-security-policy" i]').getAttribute('content');
     expect(policy).toContain("default-src 'none'");
     expect(policy).not.toMatch(/script-src[^;]*unsafe/);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, 'horizontal overflow in px').toBeLessThanOrEqual(0);
     expect(problems).toEqual([]);
   });
