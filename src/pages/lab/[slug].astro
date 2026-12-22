@@ -49,6 +49,7 @@ const demos: Record<string, any> = {
 
 const { experiment } = Astro.props;
 const Demo = demos[experiment.slug];
+if (!Demo) throw new Error(`The experiment "${experiment.slug}" has no component: add it to "demos" in src/pages/lab/[slug].astro`);
 // Description courte pour Google et les aperçus de liens (environ 160 caractères)
 const d = experiment.description;
 const metaDescription = d.length <= 160 ? d : d.slice(0, 157).replace(/[\s,;:.]+\S*$/, '') + '…';
