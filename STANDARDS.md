@@ -1,7 +1,7 @@
 # Standards
 
-What this site must keep true. The first two groups are checked by `npm run build` and `npm test`,
-which also run on every pull request; a failure stops the deployment.
+What this site must keep true. `npm run build` and `npm test` check most of the first two groups; they also run
+on every pull request, and a failure stops the deployment. The lines marked (by eye) have no automatic check.
 
 ## Quality
 
@@ -9,14 +9,15 @@ which also run on every pull request; a failure stops the deployment.
 - No text under 12 px on a phone, except inside a lab experiment.
 - No WCAG AA defect found by axe on a phone, one `<h1>` and one `<main>` per page.
 - Home says who I am, and one gesture leads from the projects intro to the first project, clear of the menu.
-- Every visible text exists in French and in English (`data-l="fr"` / `data-l="en"`).
+- Every sentence exists in French and in English (`data-l="fr"` / `data-l="en"`); the menu and page names stay in English (by eye).
 - An effect that cannot run (no WebGL, file not loaded) shows a still version or a clear message.
-- Reduced motion is respected.
+- Reduced motion is respected (by eye).
 - A project, photo or experiment with a missing file or field stops the build with a clear message.
 
 ## Security
 
-- No secret in the repository, and no GPS position in published photos or videos.
+- No secret in the repository (by eye).
+- No GPS position in published photos or videos.
 - `npm audit` reports 0 vulnerability.
 - No call to another site while a page loads: fonts, scripts and images come from this site.
 - Every page carries a content security policy without `unsafe` scripts (`astro.config.mjs`).

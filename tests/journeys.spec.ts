@@ -81,10 +81,14 @@ test('lab filters and cylinder view work', async ({ page }) => {
   const chip = page.locator('.chip:not([data-cat="all"])').first();
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => cards.count()).toBeLessThan(all);
   await page.locator('.chip[data-cat="all"]').click();
+  await expect.poll(() => cards.count()).toBe(all);
   await page.locator('button[data-view="cyl"]').click();
   await expect(page.locator('button[data-view="cyl"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.cyl-scene')).toBeVisible();
   await page.locator('button[data-view="grid"]').click();
+  await expect(page.locator('.cyl-scene')).toBeHidden();
 });
 
 test('the 3D project tells each chapter in plain text on a phone', async ({ page, isMobile }) => {
@@ -112,4 +116,20 @@ test('home says who I am, and one gesture leads to the first project', async ({ 
   await expect.poll(gap, { timeout: 10_000 }).toBeLessThan(40);
   await page.waitForTimeout(1200);
   expect(await gap()).toBeGreaterThanOrEqual(0);
+});
+
+test('a phone held sideways also reaches the projects, and home keeps its text clear of the menu', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone only');
+  for (const [width, height] of [[915, 360], [740, 360]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('./');
+    const top = await page.locator('h1').evaluate((h) => h.getBoundingClientRect().top - document.querySelector('header')!.getBoundingClientRect().bottom);
+    expect(top).toBeGreaterThanOrEqual(0);
+    await expect(page.locator('main a[href$="projects"]')).toBeInViewport({ ratio: 1 });
+    await page.goto('./projects/');
+    await page.locator('.pr-skip').click();
+    const card = page.locator('.grid > .project').first();
+    await expect(card).toHaveCSS('opacity', '1', { timeout: 10_000 });
+    await expect(card).toBeInViewport();
+  }
 });
