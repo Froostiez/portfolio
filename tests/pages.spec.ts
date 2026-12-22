@@ -20,8 +20,11 @@ for (const path of pages) {
       const main = r.request().isNavigationRequest();
       if (r.url().startsWith(own) && r.status() >= 400 && !(is404 && main)) problems.push(`${r.status()} ${r.url()}`);
     });
-    // outside services are not part of the test
-    await page.route((u) => u.origin !== own && u.protocol.startsWith('http'), (r) => r.abort());
+    // a page must not call any other site on its own (fonts, trackers...)
+    await page.route((u) => u.origin !== own && u.protocol.startsWith('http'), (r) => {
+      problems.push(`call to another site: ${r.request().url()}`);
+      return r.abort();
+    });
 
     const res = await page.goto(path, { waitUntil: 'load' });
     expect(res!.status()).toBe(is404 ? 404 : 200);

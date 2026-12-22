@@ -4,9 +4,6 @@
 // Inspiration : motion design "Form follows motion".
 import HeroShell from './HeroShell.astro';
 ---
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@900&display=swap" />
 
 <HeroShell name="liquid" scrim={false}>
   <div class="hud" aria-hidden="true">
@@ -58,7 +55,7 @@ import HeroShell from './HeroShell.astro';
   const HOLD = 0.7;             // s : le mot reste déformé tant qu'on bouge, puis ce délai avant de se reformer
   const RELAX = 2.6;            // vitesse de retour à la forme d'origine (par seconde)
   const WORD = 'CONCEPT';
-  // police du mot (chargée depuis Google Fonts en haut du fichier) ; width = largeur visée, part de l'écran
+  // police du mot (servie par le site, voir src/styles/fonts.css) ; width = largeur visée, part de l'écran
   const FONT = { family: 'Unbounded', weight: 900, style: 'normal', width: 0.76 };
   const font = (px: number) => `${FONT.style} ${FONT.weight} ${px}px "${FONT.family}", 'Arial Black', sans-serif`;
   // dégradé du mot, de gauche à droite : violet -> bleu
