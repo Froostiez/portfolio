@@ -10,7 +10,7 @@ const sizes = '(max-width: 640px) calc(50vw - 22px), (max-width: 980px) 46vw, 39
 // list read by the viewer script; "<" is escaped so a caption can never close the block
 const list = photos.flatMap((p, i) => [p.file, ...(p.variants ?? [])].map((f, k, all) => ({ src: url(P + f + '.webp'), alt: p.alt, place: p.place ?? '', g: i, k, n: all.length })));
 const listJson = JSON.stringify(list).replace(/</g, '\\u003c');
-const EAGER = 4; // photos of the first phone screen; the others wait for them, then load when they come near the screen
+const EAGER = 1; // the first photo has the network for itself; the others follow at once, then load when they come near the screen
 ---
 <Base title="Photo · Ferdinand Lacroix" description="Photos de Ferdinand Lacroix, vice-président du club photo de Télécom SudParis : ville, montagne et nuit. Instagram @panoramiqe." image="/og/photo.jpg" imageAlt="Photos de Ferdinand Lacroix" bilingual>
   <div class="photo-bg" aria-hidden="true"><img data-src={url('/images/photo/photo-bg.webp')} alt="" decoding="async" /></div>
@@ -115,8 +115,13 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
 
   // The backdrop is only decoration: it waits for the photos of the first screen
   const bg = document.querySelector<HTMLImageElement>('.photo-bg img')!;
+  // once the first photo is on screen, not only received
+  const afterFirst = (f: () => void) => {
+    const go = () => setTimeout(f, 150);
+    if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
+  };
   const startBg = () => { bg.addEventListener('load', () => bg.classList.add('on'), { once: true }); bg.src = bg.dataset.src!; };
-  if (document.readyState === 'complete') startBg(); else addEventListener('load', startBg, { once: true });
+  afterFirst(startBg);
 
   // Mosaïque dans l'ordre de lecture : chaque photo va dans la colonne la plus courte
   // (sans JS, les colonnes CSS prennent le relais, rangées de haut en bas).
@@ -151,7 +156,7 @@ const EAGER = 4; // photos of the first phone screen; the others wait for them, 
       }
     }, { rootMargin: '1000px 0px' });
     const start = () => mosaic.querySelectorAll('img[data-srcset]').forEach((i) => near.observe(i));
-    if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
+    afterFirst(start);
   }
   // swipe mobile : gauche / droite = photo suivante / précédente, vers le bas = fermer
   let x0: number | null = null, y0 = 0;

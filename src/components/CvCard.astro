@@ -24,7 +24,8 @@ const first = langs[0];
          aria-label={first === 'fr' ? 'Ouvrir le CV en français (PDF)' : 'Open the resume in English (PDF)'}>
         {langs.map((l, i) => (
           <span class={`face ${i === 0 ? 'front' : 'back'}`} data-face={l}>
-            <img src={i === 0 ? img[l] : undefined} data-src={i === 0 ? undefined : img[l]} alt={alt[l]} width="900" height="1272" loading={i === 0 ? 'lazy' : undefined} decoding="async" draggable="false" />
+            <img data-src={img[l]} alt={alt[l]} width="900" height="1272" decoding="async" draggable="false" />
+            {i === 0 && <noscript><img src={img[l]} alt={alt[l]} width="900" height="1272" /></noscript>}
             <span class="sticker" aria-hidden="true" data-tag={l.toUpperCase()}></span>
             <span class="sheen" aria-hidden="true"></span>
           </span>
@@ -114,6 +115,7 @@ const first = langs[0];
     background: #0f0e14; opacity: var(--shade, 0);
   }
   .back::after { opacity: var(--shade-b, 0); }
+  @media (scripting: none) { .face img[data-src] { display: none; } }
   .sticker::before { content: attr(data-tag); }
   .sticker {
     position: absolute; top: 8px; right: 8px; z-index: 1;
@@ -208,13 +210,18 @@ const first = langs[0];
     const label: Record<Lang, string> = { fr: 'Ouvrir le CV en français (PDF)', en: 'Open the resume in English (PDF)' };
     if (reduced) root.classList.add('rm');
 
-    // The hidden side waits for the end of the page load, unless it is the language of the visitor
-    const back = sheet.querySelector<HTMLImageElement>('img[data-src]');
-    if (back) {
-      const load = () => { back.src = back.dataset.src!; };
-      if (document.readyState === 'complete' || document.documentElement.dataset.lang === langs[1]) load();
-      else addEventListener('load', load, { once: true });
-    }
+    // The sheet waits for the portrait of the page: the side of the visitor's language first, then the other one
+    const sides = [...sheet.querySelectorAll<HTMLImageElement>('img[data-src]')];
+    if (document.documentElement.dataset.lang === langs[1]) sides.reverse();
+    const load = () => {
+      const [first, second] = sides;
+      const next = () => { if (second) second.src = second.dataset.src!; };
+      first.addEventListener('load', next, { once: true });
+      first.addEventListener('error', next, { once: true });
+      first.src = first.dataset.src!;
+    };
+    const later = () => setTimeout(load, 150); // once the portrait is on screen
+    if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true });
 
     // angle 0 = recto (langs[0]), 180 = verso (langs[1])
     let angle = 0, vel = 0, target = 0;
