@@ -35,7 +35,7 @@ const data = list.map(fix);
 <div class="lp-wrap" data-lp data-variants={JSON.stringify(data)}>
   <figure class="lp">
     <div class="lp-stage">
-      <img class="lp-fallback" src={data[0].top} alt={alt} width="1000" height="1250" decoding="async" />
+      <img class="lp-fallback" src={data[0].top} alt={alt} width="1000" height="1250" decoding="async" fetchpriority="high" />
       <canvas aria-hidden="true"></canvas>
     </div>
     <figcaption class="lp-hint" aria-hidden="true">
@@ -485,8 +485,9 @@ const data = list.map(fix);
     const cache = new Map<number, ReturnType<typeof fetchVariant>>([[0, Promise.resolve({ imTop, layers, ghostImgs })]]);
     const get = (i: number) => { if (!cache.has(i)) cache.set(i, fetchVariant(variants[i])); return cache.get(i)!; };
     let shown = 0, busy = false;
-    // on précharge les autres versions quand le navigateur est libre
-    (window.requestIdleCallback || ((f: () => void) => setTimeout(f, 1500)))(() => variants.forEach((_, i) => get(i).catch(() => {})));
+    // The other versions load at the first sign of interest: pointer, touch or keyboard on the switch
+    root.querySelector('.lp-switch')?.addEventListener('pointerenter', () => variants.forEach((_, i) => get(i).catch(() => {})), { once: true });
+    root.querySelector('.lp-switch')?.addEventListener('focusin', () => variants.forEach((_, i) => get(i).catch(() => {})), { once: true });
     buttons.forEach((b) => b.addEventListener('click', async () => {
       const i = Number(b.dataset.v);
       if (i === shown || busy) return;

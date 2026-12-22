@@ -24,7 +24,7 @@ const first = langs[0];
          aria-label={first === 'fr' ? 'Ouvrir le CV en français (PDF)' : 'Open the resume in English (PDF)'}>
         {langs.map((l, i) => (
           <span class={`face ${i === 0 ? 'front' : 'back'}`} data-face={l}>
-            <img src={img[l]} alt={alt[l]} width="900" height="1272" loading="lazy" decoding="async" draggable="false" />
+            <img src={i === 0 ? img[l] : undefined} data-src={i === 0 ? undefined : img[l]} alt={alt[l]} width="900" height="1272" loading={i === 0 ? 'lazy' : undefined} decoding="async" draggable="false" />
             <span class="sticker" aria-hidden="true">{l.toUpperCase()}</span>
             <span class="sheen" aria-hidden="true"></span>
           </span>
@@ -206,6 +206,14 @@ const first = langs[0];
     const pdf: Record<Lang, string> = { fr: root.dataset.pdfFr!, en: root.dataset.pdfEn! };
     const label: Record<Lang, string> = { fr: 'Ouvrir le CV en français (PDF)', en: 'Open the resume in English (PDF)' };
     if (reduced) root.classList.add('rm');
+
+    // The hidden side waits for the end of the page load, unless it is the language of the visitor
+    const back = sheet.querySelector<HTMLImageElement>('img[data-src]');
+    if (back) {
+      const load = () => { back.src = back.dataset.src!; };
+      if (document.readyState === 'complete' || document.documentElement.dataset.lang === langs[1]) load();
+      else addEventListener('load', load, { once: true });
+    }
 
     // angle 0 = recto (langs[0]), 180 = verso (langs[1])
     let angle = 0, vel = 0, target = 0;
