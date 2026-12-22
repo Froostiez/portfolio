@@ -86,3 +86,14 @@ test('lab filters and cylinder view work', async ({ page }) => {
   await expect(page.locator('button[data-view="cyl"]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('button[data-view="grid"]').click();
 });
+
+test('the 3D project tells each chapter in plain text on a phone', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the scene is readable on a computer');
+  await page.goto('projects/digital-thread-copilot/');
+  const shown = page.locator('.fly-read [data-read]:visible');
+  await expect(shown).toHaveCount(1);
+  const first = await shown.locator('p:visible').innerText();
+  await page.locator('.fly-index button').nth(6).click();
+  await expect(shown).toHaveAttribute('data-read', '6', { timeout: 20_000 });
+  expect(await shown.locator('p:visible').innerText()).not.toBe(first);
+});
