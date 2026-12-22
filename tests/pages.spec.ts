@@ -1,10 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { pages } from './pages';
 
 test('the sitemap lists every built page', () => {
   const built = readdirSync('dist', { recursive: true }).map(String).filter((f) => f.endsWith('.html'));
   expect(pages.length).toBe(built.length);
+});
+
+test('published videos do not hold a GPS position', () => {
+  const videos = readdirSync('dist', { recursive: true }).map(String).filter((f) => f.endsWith('.mp4'));
+  expect(videos.length).toBeGreaterThan(0);
+  const located = videos.filter((f) => /[+-]\d{2}\.\d{3,}[+-]\d{3}\.\d{3,}/.test(readFileSync(`dist/${f}`, 'latin1')));
+  expect(located).toEqual([]);
 });
 
 for (const path of pages) {
