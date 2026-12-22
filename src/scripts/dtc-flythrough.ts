@@ -406,9 +406,9 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
   const overlay = document.createElement('div'); overlay.className = 'fly-notes';
   const wires = document.createElementNS(SVGNS, 'svg'); wires.setAttribute('class', 'fly-wires');
   overlay.append(wires); host.appendChild(overlay);
-  type Note = { el: HTMLElement; line: SVGPolylineElement; dot: SVGCircleElement; ring: SVGCircleElement; side: -1 | 1; z: number; target: THREE.Vector3; w: number; h: number; x: number; y: number; on: boolean };
+  type Note = { el: HTMLElement; line: SVGPolylineElement; dot: SVGCircleElement; ring: SVGCircleElement; side: -1 | 1; z: number; zPhone: number; target: THREE.Vector3; w: number; h: number; x: number; y: number; on: boolean };
   const notes: Note[] = [];
-  function note(text: string, side: -1 | 1, z: number, sub = '', target?: THREE.Vector3) {
+  function note(text: string, side: -1 | 1, z: number, sub = '', target?: THREE.Vector3, zPhone = z) {   // zPhone : autre place sur téléphone
     const el = document.createElement('div');
     el.className = 'fly-note ' + (side < 0 ? 'l' : 'r');
     const b = document.createElement('b'); b.textContent = text; el.append(b);
@@ -418,7 +418,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     const dot = document.createElementNS(SVGNS, 'circle'); dot.setAttribute('r', '3.5');
     const ring = document.createElementNS(SVGNS, 'circle'); ring.setAttribute('r', '7'); ring.setAttribute('class', 'ring');
     wires.append(line, dot, ring);
-    notes.push({ el, line, dot, ring, side, z, target: target ?? new THREE.Vector3(side * (W / 2 - 0.9), 0.03, z - 0.2), w: 0, h: 0, x: 0, y: 0, on: true });
+    notes.push({ el, line, dot, ring, side, z, zPhone, target: target ?? new THREE.Vector3(side * (W / 2 - 0.9), 0.03, z - 0.2), w: 0, h: 0, x: 0, y: 0, on: true });
   }
   const pv = new THREE.Vector3(), av = new THREE.Vector3();
   // point du monde → pixels à l'écran (null s'il est derrière la caméra)
@@ -435,9 +435,9 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     const [f0, f1] = narrow ? [13, 19] : [26, 36];
     const menu = narrow ? null : host.parentElement?.querySelector<HTMLElement>('.fly-index');   // les légendes s'effacent avant de passer dessous
     for (const n of notes) {
-      const dist = camZ - n.z;
+      const nz = narrow ? n.zPhone : n.z, dist = camZ - nz;
       let a = fade * THREE.MathUtils.smoothstep(dist, 3, 7) * (1 - THREE.MathUtils.smoothstep(dist, f0, f1));
-      const anchor = a > 0.01 ? toScreen(av.set(n.side * (W / 2 + 2.2), 0.4, n.z), vw, vh) : null;
+      const anchor = a > 0.01 ? toScreen(av.set(n.side * (W / 2 + 2.2), 0.4, nz), vw, vh) : null;
       if (!anchor) { if (n.on) { n.el.style.opacity = '0'; n.line.style.opacity = n.dot.style.opacity = n.ring.style.opacity = '0'; n.on = false; } continue; }
       if (!n.w) { n.w = n.el.offsetWidth; n.h = n.el.offsetHeight; }
       // le texte part de l'ancre vers l'extérieur ; on le garde dans l'écran
@@ -827,6 +827,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
 
   // ═════════ 6. ÉVALUATION DE LA V1 ═════════
   const bars: THREE.Mesh[] = [];
+  const duelGroup = new THREE.Group(), duelTarget = new THREE.Vector3(); scene.add(duelGroup);   // barres du chapitre 9 : resserrées sur téléphone (voir resize)
   {
     const i = 6, Z = z0(i);
     chapterTitle(i, '06', T('Évaluation v1', 'Evaluation v1'), T('20 questions figées avant tout essai · 3 configurations · 180 exécutions', '20 questions frozen before any run · 3 setups · 180 runs'));
@@ -1097,11 +1098,11 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     card(ribbon, 10, 2.7, 0, Z - 20.4, { tilt: 10, y: 0.22 });   // presque à plat : il ne cache pas les barres
     // résultats sur le grand fil, en barres 3D : copilote v2 contre le même modèle avec le texte coupé.
     // Rappel et précision vont de 0 à 1 ; le temps a sa propre échelle, en secondes (la plus haute barre = 334 s).
-    const H = 3, bz = Z - 28.6;
+    const H = 3, bz = Z - 28.6; duelGroup.userData.z = bz;
     const fr = (t: string) => (o.lang === 'fr' ? t.replace('.', ',') : t);
     const flat = (w: number, h: number, x: number, z: number, draw: (c: Ctx, cw: number) => void) => {
       const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(w, h, 1, 2)), mat({ map: tex(canvasTex(w, h, draw)), transparent: true }));
-      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); scene.add(m);
+      m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); duelGroup.add(m);
     };
     const duel: [string, string, number, [number, string][]][] = [
       [T('Rappel', 'Recall'), T('de 0 à 1', 'from 0 to 1'), -3.9, [[0.907, fr('0.907')], [0.476, fr('0.476')]]],
@@ -1113,10 +1114,10 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
       vals.forEach(([v, text], k) => {
         const x = gx + (k - .5) * 1.75, col = [C.tealL, '#ff7a7a'][k];
         const b = new THREE.Mesh(barGeo, mat({ color: col, transparent: true, opacity: .93 }));
-        b.position.set(x, v * H / 2, bz); b.userData.h = v * H; b.userData.ch = i + 0.85; scene.add(b); bars.push(b);   // elles montent une fois le graphe passé
+        b.position.set(x, v * H / 2, bz); b.userData.h = v * H; b.userData.ch = i + 0.85; duelGroup.add(b); bars.push(b);   // elles montent une fois le graphe passé
         b.add(new THREE.LineSegments(barEdge, lineMat('#ffffff', .6)));
-        const lv = label(text, '#ffffff', 36, 1.6, 0.6); lv.position.set(x, v * H + 0.75, bz); lv.userData.bar = b; scene.add(lv); billboards.push(lv);
-        const ln = label([T('copilote v2', 'copilot v2'), T('texte coupé', 'cut text')][k], col, 20, 1.7, 0.4); ln.position.set(x, 0.3, bz + 1.05); scene.add(ln); billboards.push(ln);
+        const lv = label(text, '#ffffff', 36, 1.6, 0.6); lv.position.set(x, v * H + 0.75, bz); lv.userData.bar = b; duelGroup.add(lv); billboards.push(lv);
+        const ln = label([T('copilote v2', 'copilot v2'), T('texte coupé', 'cut text')][k], col, 20, 1.7, 0.4); ln.position.set(x, 0.3, bz + 1.05); duelGroup.add(ln); billboards.push(ln);
       });
       flat(3.8, 1.1, gx, bz + 2.5, (c, cw) => {
         c.textAlign = 'center'; font(c, 36, 750); c.fillStyle = '#fff'; c.fillText(name, cw / 2, 46);
@@ -1124,7 +1125,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
       });
     });
     const thr = new THREE.Mesh(keep(new THREE.BoxGeometry(7.4, 0.045, 0.045)), mat({ color: C.orangeL }));   // seuil de 0,90
-    thr.position.set(-1.95, 0.9 * H, bz + 0.72); scene.add(thr);
+    thr.position.set(-1.95, 0.9 * H, bz + 0.72); duelGroup.add(thr);
     flat(10.6, 0.7, 0, bz + 3.75, (c, cw) => {
       c.textAlign = 'center'; font(c, 26, 600); c.fillStyle = C.orangeL;
       c.fillText(T('Les 4 seuils sont atteints (p = 0,0005) : hypothèse acceptée sur le grand fil', 'All 4 thresholds are met (p = 0.0005): hypothesis accepted on the large thread'), cw / 2, 46);
@@ -1136,7 +1137,7 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     note(T('Le vrai graphe, 282 liens', 'The real graph, 282 links'), 1, Z - 13, 'data/gpca-xl/gold-links.csv', P.get('T30')!);
     note(T('Le copilote lit 5 fois moins', 'The copilot reads 5 times less'), -1, Z - 21, T('3 510 tokens contre 17 792, par appel', '3,510 tokens against 17,792, per call'), new THREE.Vector3(-4.6, 0.36, Z - 20.4));
     note(T('Aussi essayé sur une voiture', 'Also tried on a car'), 1, Z - 20, T('Simple Vehicle Model : testé, pas mesuré', 'Simple Vehicle Model: tested, not measured'));
-    note(T('Identifiants inventés : 0 vs 16', 'Made-up identifiers: 0 vs 16'), 1, Z - 30, T('copilote : 0/297 · texte coupé : 16/953', 'copilot: 0/297 · cut text: 16/953'), new THREE.Vector3(3.03, 0.35, bz));
+    note(T('Identifiants inventés : 0\u00a0vs\u00a016', 'Made-up identifiers: 0\u00a0vs\u00a016'), 1, Z - 30, T('copilote : 0/297 · texte coupé : 16/953', 'copilot: 0/297 · cut text: 16/953'), duelTarget, Z - 23.4);
   }
 
   // ═════════ 10. FIN ═════════
@@ -1177,6 +1178,9 @@ export function createFly(host: HTMLElement, o: FlyOptions): Fly {
     view.look = a < 0.8 ? 8.5 : LOOK;
     camera.fov = view.fov;
     titles.forEach((t) => t.scale.setScalar(a < 0.8 ? 0.8 : 1));   // téléphone : titres un peu plus petits
+    const k = a < 0.8 ? 0.7 : 1;                                   // et barres du chapitre 9 entières à l'écran
+    duelGroup.scale.setScalar(k); duelGroup.position.z = duelGroup.userData.z * (1 - k);
+    duelTarget.set(3.03 * k, 0.35 * k, duelGroup.userData.z);
     camera.updateProjectionMatrix();
     notes.forEach((n) => { n.w = 0; });                         // la taille du texte change avec l'écran
   }
