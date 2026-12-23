@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import ReadMore from '../components/ReadMore.astro';
 import Coin from '../components/Coin.astro';
 import { projects } from '../content/projects';
 import { url } from '../utils';
@@ -41,8 +42,9 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
             </div>
             <div class="meta">{p.year}</div>
             <h3 class:list={[p.titleStyle && `t-${p.titleStyle}`]}>{p.titleImage ? <img class="title-img" src={url(p.titleImage)} alt={p.title} height="22" /> : p.titleStyle === 'miette' ? <>{p.title}<span class="dot">.</span></> : p.title}</h3>
-            <p data-l="fr">{p.description}</p>
-            <p data-l="en">{p.descriptionEn}</p>
+            <p class="cut" data-l="fr">{p.description}</p>
+            <p class="cut" data-l="en">{p.descriptionEn}</p>
+            <ReadMore />
             <div class="tags">{p.stack.map((s) => <span class="tag">{s}</span>)}</div>
             {p.video && (
               <button class="demo" type="button"

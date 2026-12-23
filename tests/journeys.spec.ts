@@ -73,8 +73,12 @@ test('photo tunnel opens and closes', async ({ page }) => {
   await expect(tunnel).toBeHidden();
 });
 
-test('lab filters and cylinder view work', async ({ page }) => {
+test('lab filters and cylinder view work', async ({ page, isMobile }) => {
   await page.goto('./lab/');
+  if (isMobile) {   // folded behind one button on a phone
+    await expect(page.locator('.controls')).toBeHidden();
+    await page.locator('.fold').click();
+  }
   const cards = page.locator('main a[href*="/lab/"]:visible');
   const all = await cards.count();
   expect(all).toBeGreaterThan(0);
@@ -82,6 +86,7 @@ test('lab filters and cylinder view work', async ({ page }) => {
   await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => cards.count()).toBeLessThan(all);
+  if (isMobile) await expect(page.locator('.fold .on')).toHaveText('1');
   await page.locator('.chip[data-cat="all"]').click();
   await expect.poll(() => cards.count()).toBe(all);
   await page.locator('button[data-view="cyl"]').click();
@@ -132,4 +137,28 @@ test('a phone held sideways also reaches the projects, and home keeps its text c
     await expect(card).toHaveCSS('opacity', '1', { timeout: 10_000 });
     await expect(card).toBeInViewport();
   }
+});
+
+test('long card texts open in place on a phone', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a computer shows the whole text');
+  for (const path of ['./lab/', './projects/']) {
+    await page.goto(path);
+    const more = page.locator('.read-more:visible').first();
+    const text = more.locator('xpath=preceding-sibling::p[@data-l="fr"]');
+    const cut = await text.evaluate((p) => p.clientHeight);
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(await text.evaluate((p) => p.clientHeight)).toBeGreaterThan(cut);
+    expect(await text.evaluate((p) => p.scrollHeight - p.clientHeight)).toBeLessThan(4);
+    await expect(page).toHaveURL(new RegExp(path.slice(1) + '$')); // the card did not open
+  }
+});
+
+test('the video hero plays the version made for the screen', async ({ page, isMobile }) => {
+  await page.goto('./lab/hero-video/');
+  const video = page.locator('.video-hero video');
+  await expect(video).toHaveAttribute('src', isMobile ? /cascade-portrait\.mp4$/ : /cascade\.mp4$/);
+  await page.locator('[data-clip="ski"]').click();
+  await expect(video).toHaveAttribute('src', isMobile ? /ski-portrait\.mp4$/ : /ski\.mp4$/);
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 10_000 }).toBeGreaterThan(1);
 });

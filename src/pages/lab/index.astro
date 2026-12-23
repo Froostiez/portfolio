@@ -1,5 +1,6 @@
 ---
 import { existsSync } from 'node:fs';
+import ReadMore from '../../components/ReadMore.astro';
 import Base from '../../layouts/Base.astro';
 import LabCylinder from '../../components/LabCylinder.astro';
 import { experiments, categories, type Experiment, type CategoryId } from '../../content/experiments';
@@ -33,7 +34,10 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
     <p class="lead" data-l="en">A bit of a catch-all: ideas, assets and tests that don’t have a project (yet).</p>
 
     <!-- Barre de tri et de filtres (JS côté client, état dans l'URL) -->
-    <div class="controls">
+    <button type="button" class="fold" aria-expanded="false" aria-controls="lab-controls">
+      <span data-l="fr">Filtrer et trier</span><span data-l="en">Filter and sort</span><span class="on" hidden></span><span class="chev" aria-hidden="true"></span>
+    </button>
+    <div class="controls" id="lab-controls">
       <div class="ctrl-row">
         <span class="ctrl-label" id="lbl-sort"><span data-l="fr">Trier</span><span data-l="en">Sort</span></span>
         <div class="seg" role="group" aria-labelledby="lbl-sort">
@@ -82,8 +86,9 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
                 </span>
               </div>
               <h3><span data-l="fr">{e.title}</span><span data-l="en">{e.titleEn}</span></h3>
-              <p data-l="fr">{e.description}</p>
-              <p data-l="en">{e.descriptionEn}</p>
+              <p class="cut" data-l="fr">{e.description}</p>
+              <p class="cut" data-l="en">{e.descriptionEn}</p>
+              <ReadMore />
               <div class="tags">{e.tags.map((t) => tagEn[t] ? <span class="tag"><span data-l="fr">{t}</span><span data-l="en">{tagEn[t]}</span></span> : <span class="tag">{t}</span>)}</div>
             </a>
           );
@@ -113,8 +118,9 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
                       </span>
                     </div>
                     <h3><span data-l="fr">{e.title}</span><span data-l="en">{e.titleEn}</span></h3>
-                    <p data-l="fr">{e.description}</p>
-                    <p data-l="en">{e.descriptionEn}</p>
+                    <p class="cut" data-l="fr">{e.description}</p>
+                    <p class="cut" data-l="en">{e.descriptionEn}</p>
+                    <ReadMore />
                     <div class="tags">{e.tags.map((t) => tagEn[t] ? <span class="tag"><span data-l="fr">{t}</span><span data-l="en">{tagEn[t]}</span></span> : <span class="tag">{t}</span>)}</div>
                   </a>
                 );
@@ -150,6 +156,9 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
   const items = [...grid.querySelectorAll<HTMLElement>('[data-item]')];
   const status = document.querySelector<HTMLElement>('.status')!;
   const emptyMsg = document.querySelector<HTMLElement>('.empty-msg')!;
+  const fold = document.querySelector<HTMLButtonElement>('.fold')!;
+  const foldOn = fold.querySelector<HTMLElement>('.on')!;
+  fold.addEventListener('click', () => fold.setAttribute('aria-expanded', String(fold.getAttribute('aria-expanded') !== 'true')));
 
   // État lu depuis l'URL (?sort=…&cat=…&stars=…)
   const qs = new URLSearchParams(location.search);
@@ -301,6 +310,10 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
     }
 
     emptyMsg.hidden = shown > 0;
+    // the folded button says when something is filtered
+    const on = Number(state.cat !== 'all') + Number(state.stars > 1);
+    foldOn.hidden = !on;
+    foldOn.textContent = String(on);
     status.textContent = lang() === 'en' ? `${shown} experiment${shown > 1 ? 's' : ''}` : `${shown} expérience${shown > 1 ? 's' : ''}`;
 
     // 5) boutons + URL
@@ -414,8 +427,19 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
   .arrow:disabled { opacity: .3; cursor: default; }
   .single-slide .nav-row { display: none; }
 
+  .fold { display: none; }
   @media (max-width: 640px) {
-    .controls { margin-top: -24px; gap: 10px; }
+    .controls { margin-top: 0; gap: 10px; }
+    .xp .read-more { margin-left: 10px; }
+    .fold {
+      display: flex; align-items: center; gap: 10px; min-height: 44px; margin: -12px 0 18px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--bg-2); color: var(--text); font: inherit; font-size: .9rem; font-weight: 600;
+    }
+    .fold .on { min-width: 22px; padding: 2px 7px; border-radius: 999px; background: var(--accent); color: #15121f; font-size: .8rem; text-align: center; }
+    .fold .on[hidden] { display: none; }
+    .fold .chev { width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+    .fold[aria-expanded='true'] .chev { transform: translateY(2px) rotate(225deg); }
+    .fold[aria-expanded='false'] + .controls { display: none; }
     .ctrl-label { width: 3.4rem; }
     .seg button { padding: 6px 11px; font-size: .8rem; }
     .chips { flex-wrap: nowrap; overflow-x: auto; flex-basis: calc(100% + 36px); margin: 4px -18px 0; padding: 2px 18px 4px; scrollbar-width: none;
