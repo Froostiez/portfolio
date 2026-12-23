@@ -13,7 +13,8 @@ const base = url('/videos/hero/');
 
 <section class="video-hero" data-video-hero data-base={base}>
   <div class="vh-media" aria-hidden="true">
-    <video class="vh-video" src={`${base}cascade.mp4`} poster={`${base}cascade.webp`} muted loop playsinline preload="auto" disablepictureinpicture></video>
+    <video class="vh-video" muted loop playsinline preload="auto" disablepictureinpicture></video>
+    <noscript><img class="vh-video" src={`${base}cascade.webp`} alt="" /></noscript>
   </div>
   <div class="vh-fade" aria-hidden="true"></div>
   <div class="vh-grain" aria-hidden="true"></div>
@@ -159,6 +160,14 @@ const base = url('/videos/hero/');
     blur.addEventListener('input', setBlur); setBlur();
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let clip = 'cascade';
+    // an upright phone gets the upright version: better framed, and much lighter
+    const upright = matchMedia('(max-width: 820px) and (orientation: portrait)');
+    const setClip = () => {
+      const file = base + clip + (upright.matches ? '-portrait' : '');
+      video.poster = `${file}.webp`;
+      video.src = `${file}.mp4`;
+    };
+    setClip();
     let userPaused = reduced; // mouvement réduit : image fixe, lecture seulement sur demande
     let visible = true;
 
@@ -174,10 +183,10 @@ const base = url('/videos/hero/');
       if (b.dataset.clip === clip) return;
       clip = b.dataset.clip!;
       clipBtns.forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
-      video.poster = `${base}${clip}.webp`;
-      video.src = `${base}${clip}.mp4`;
+      setClip();
       sync();
     }));
+    upright.addEventListener('change', () => { setClip(); sync(); });
     playBtn.addEventListener('click', () => { userPaused = !video.paused; sync(); });
     themeBtn.addEventListener('click', () => document.documentElement.classList.toggle('hero-light'));
     // la page suivante ne doit pas hériter du thème clair
