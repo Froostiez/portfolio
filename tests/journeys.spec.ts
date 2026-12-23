@@ -186,3 +186,16 @@ test('the video hero plays the version made for the screen', async ({ page, isMo
   await expect(video).toHaveAttribute('src', isMobile ? /ski-portrait\.mp4$/ : /ski\.mp4$/);
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 10_000 }).toBeGreaterThan(1);
 });
+
+test('flow map answers to a long press and leads to the other flow field', async ({ page }) => {
+  await page.goto('./lab/carte-de-flux/');
+  const size = page.viewportSize()!;
+  await page.mouse.move(size.width / 2, size.height / 2);
+  await page.mouse.down();
+  await expect(page.locator('.hero-shell')).toHaveClass(/learned/); // the vortex started, the help text leaves
+  await page.mouse.up();
+  await page.locator('.twin').click();
+  await expect(page).toHaveURL(/lab\/champ-de-flux/);
+  await page.locator('.twin').click();
+  await expect(page).toHaveURL(/lab\/carte-de-flux/);
+});

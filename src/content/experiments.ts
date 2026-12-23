@@ -9,7 +9,7 @@ export interface Experiment {
   copy?: boolean;         // false : pas de titre "Code Data Curiosity" par-dessus (le hero a déjà son texte)
   stars: 1 | 2 | 3;       // préférence de Ferdi, tri par défaut sur la page du lab
   category: CategoryId;   // couleur du cadre et badge sur la carte
-  group?: 'brush-reveal' | 'galerie'; // les entrées d'un même groupe partagent une carte carrousel
+  group?: 'brush-reveal' | 'galerie' | 'flux'; // les entrées d'un même groupe partagent une carte carrousel
   thumb?: string;         // aperçu (chemin dans public/), sinon carte texte
 }
 
@@ -216,7 +216,21 @@ export const experiments: Experiment[] = [
     tags: ['canvas', 'maths', 'génératif'],
     stars: 2,
     category: 'generatif',
+    group: 'flux',
     thumb: '/images/lab/thumbs/champ-de-flux.webp',
+  },
+  {
+    slug: 'carte-de-flux',
+    title: 'Carte de flux',
+    titleEn: 'Flow map',
+    date: '2026-12',
+    description: 'Un écoulement dessiné comme une carte de relief : chaque courbe de niveau de la fonction de courant est une ligne de courant, et la lumière y circule. Le curseur entraîne les lignes et laisse un sillage ; un appui long les enroule en tourbillon. WebGL2.',
+    descriptionEn: 'A flow drawn like a relief map: each contour of the stream function is a streamline, and light runs along it. The cursor drags the lines and leaves a wake; a long press winds them into a vortex. WebGL2.',
+    tags: ['webgl', 'maths', 'génératif'],
+    stars: 2,
+    category: 'generatif',
+    group: 'flux',
+    thumb: '/images/lab/thumbs/carte-de-flux.webp',
   },
   {
     slug: 'petales',
