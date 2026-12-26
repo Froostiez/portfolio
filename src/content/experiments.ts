@@ -18,7 +18,7 @@ export type CategoryId = 'revelation' | 'video' | 'generatif' | 'webgl' | 'simul
 // Catégories du lab, dans l'ordre d'affichage (barre de filtres et tri par catégorie)
 export const categories: Record<CategoryId, { label: string; labelEn: string; color: string }> = {
   revelation: { label: 'Révélation d’image', labelEn: 'Image reveal', color: '#ffa8cf' },
-  video: { label: 'Vidéo', labelEn: 'Video', color: '#c9b8ff' },
+  video: { label: 'Vidéo', labelEn: 'Video', color: '#c9b8f5' },
   generatif: { label: 'Génératif', labelEn: 'Generative', color: '#8fe6d0' },
   webgl: { label: 'WebGL', labelEn: 'WebGL', color: '#8ccfff' },
   simulation: { label: 'Simulation et algorithmes', labelEn: 'Simulation & algorithms', color: '#ffd29a' },

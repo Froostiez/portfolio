@@ -258,7 +258,7 @@ const list = photos.map((p, i) => ({
     const gc = document.createElement('canvas'); gc.width = gc.height = 256;
     const g2 = gc.getContext('2d')!, grd = g2.createRadialGradient(128, 128, 0, 128, 128, 128);
     grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(0.18, 'rgba(255,255,255,.95)');
-    grd.addColorStop(0.45, 'rgba(236,228,255,.45)'); grd.addColorStop(1, 'rgba(201,184,255,0)');
+    grd.addColorStop(0.45, 'rgba(236,228,255,.45)'); grd.addColorStop(1, 'rgba(201,184,245,0)');
     g2.fillStyle = grd; g2.fillRect(0, 0, 256, 256);
     const glowTex = new THREE.CanvasTexture(gc); glowTex.colorSpace = THREE.SRGBColorSpace;
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, depthTest: false, fog: false }));
@@ -462,20 +462,20 @@ const list = photos.map((p, i) => ({
   @keyframes t-flash { from { opacity: 1; } to { opacity: 0; } }
   @keyframes t-pulse { from { opacity: .04; } to { opacity: .14; } }
   .t-top { position: absolute; left: 22px; top: 22px; pointer-events: none; }
-  .t-brand { font: 500 .78rem/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.82); text-shadow: 0 1px 8px rgba(0,0,0,.6); }
-  .t-brand i { font-style: normal; color: #c9b8ff; }
+  .t-brand { font: .78rem/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.82); text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+  .t-brand i { font-style: normal; color: #c9b8f5; }
   .t-close {
     position: absolute; right: 18px; top: 18px; width: 44px; height: 44px; border-radius: 50%;
-    border: 1px solid rgba(255,255,255,.22); background: rgba(15,14,20,.55); color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer;
+    border: 1px solid rgba(255,255,255,.22); background: rgba(11,11,11,.55); color: #fff; font-size: 1.5rem; line-height: 1; cursor: pointer;
     backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: background .2s, transform .2s;
   }
   .t-close:hover { background: rgba(40,36,56,.8); transform: rotate(90deg); }
   .t-hud { position: absolute; left: 0; right: 0; bottom: 0; padding: 70px 16px calc(20px + env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, rgba(8,7,12,.78)); display: flex; flex-direction: column; align-items: center; gap: 9px; pointer-events: none; text-align: center; }
   .t-cap { font-family: var(--serif, Georgia, serif); font-style: italic; font-size: 1.15rem; min-height: 1.4em; color: #fff; opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .25s; text-shadow: 0 2px 12px rgba(0,0,0,.7); }
   .t-cap.on { opacity: 1; transform: none; }
-  .t-speed { display: flex; align-items: center; gap: 10px; font: 600 .75rem/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; letter-spacing: .14em; color: #d9ccff; }
+  .t-speed { display: flex; align-items: center; gap: 10px; font: .75rem/1 var(--mono); letter-spacing: .14em; color: #d9ccff; }
   .t-bar { display: block; width: 90px; height: 2px; background: rgba(255,255,255,.18); border-radius: 2px; overflow: hidden; }
-  .t-bar i { display: block; height: 100%; background: linear-gradient(90deg, #c9b8ff, #fff); transform-origin: left; transform: scaleX(0); }
+  .t-bar i { display: block; height: 100%; background: linear-gradient(90deg, #c9b8f5, #fff); transform-origin: left; transform: scaleX(0); }
   .t-hint { font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.62); }
   .t-hint .t { display: none; }
   @media (hover: none) { .t-hint .m { display: none; } .t-hint .t { display: inline; } }

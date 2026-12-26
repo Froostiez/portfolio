@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import Nav from '../components/Nav.astro';
+import sansFont from '../assets/fonts/instrument-sans.woff2?url';
 import { url } from '../utils';
 const {
   title = 'Ferdinand Lacroix',
@@ -8,7 +9,7 @@ const {
   hero = false, bilingual = false,
   nav = true,   // false : page plein écran avec sa propre barre (survol 3D)
   // Aperçu des liens : image propre à la page (chemin dans public/, générée par scripts/og.py), sinon og.png
-  image = '/og.png', imageAlt = 'Ferdinand Lacroix · Portfolio & Lab', imageWidth = 1200, imageHeight = 630,
+  image = '/og.png', imageAlt = 'Ferdinand Lacroix · data / software / ia', imageWidth = 1200, imageHeight = 630,
   noindex = false,
 } = Astro.props;
 // URL absolues pour les aperçus de liens (Astro.site vient de SITE, défini par le workflow GitHub Pages)
@@ -29,11 +30,11 @@ const person = {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <title>{title}</title>
+    <link rel="icon" href={url('/favicon.ico')} sizes="48x48" />
     <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
-    <link rel="icon" href={url('/favicon-32.png')} type="image/png" sizes="32x32" />
-    <link rel="icon" href={url('/favicon.ico')} sizes="any" />
     <link rel="apple-touch-icon" href={url('/apple-touch-icon.png')} />
-    <meta name="theme-color" content="#0f0e14" />
+    <meta name="theme-color" content="#0b0b0b" />
+    <link rel="preload" href={sansFont} as="font" type="font/woff2" crossorigin />
     <!-- Aperçu des liens (WhatsApp, LinkedIn, Messenger...) : image 1200x630 dans public/og.png -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Ferdinand Lacroix" />

@@ -1,34 +1,47 @@
 """Images d'aperçu des liens (Open Graph, 1200x630) de chaque page.
 
 Usage (depuis la racine du repo) : python scripts/og.py
-Dépendances : Pillow, cairosvg (pour les logos SVG), police Inter installée
-(sinon DejaVu). Sortie : public/og/*.jpg. Relancer après un ajout de projet
+Dépendances : Pillow, cairosvg (pour les logos SVG), fonttools et brotli (pour lire les
+polices de la marque dans src/assets/fonts). og.png vient du dossier de marque. Sortie : public/og/*.jpg. Relancer après un ajout de projet
 ou d'expérience du lab.
 """
+import functools
 import io
 import re
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from fontTools.ttLib import TTFont
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 PUB = ROOT / 'public'
 OUT = PUB / 'og'
 W, H = 1200, 630
-BG = (15, 14, 20)
-TEXT = (243, 239, 248)
-MUTED = (169, 163, 184)
-PINK = (255, 168, 207)
+BG = (11, 11, 11)
+TEXT = (255, 255, 255)
+MUTED = (168, 168, 178)
+LILAC = (201, 184, 245)
+FONTS = ROOT / 'src/assets/fonts'
+
+
+@functools.cache
+def font_data(name):
+    """woff2 -> ttf, en mémoire (Pillow ne lit pas le woff2)."""
+    f = TTFont(FONTS / name)
+    f.flavor = None
+    out = io.BytesIO()
+    f.save(out)
+    return out.getvalue()
 
 
 def font(weight, size):
-    for p in [f'/usr/share/fonts/opentype/inter/Inter-{weight}.otf',
-              f'C:/Windows/Fonts/Inter-{weight}.otf',
-              '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf']:
-        if Path(p).exists():
-            return ImageFont.truetype(p, size)
-    return ImageFont.load_default(size)
+    """Instrument Sans (400 à 700), ou JetBrains Mono avec weight='mono'."""
+    if weight == 'mono':
+        return ImageFont.truetype(io.BytesIO(font_data('jetbrains-mono-400.woff2')), size)
+    f = ImageFont.truetype(io.BytesIO(font_data('instrument-sans.woff2')), size)
+    f.set_variation_by_axes([weight])
+    return f
 
 
 def load(path, size=None):
@@ -56,33 +69,19 @@ def rounded(img, radius):
 
 
 def base():
-    """Fond sombre, grille de croix discrète (comme og.png), halo à droite."""
-    im = Image.new('RGBA', (W, H), BG + (255,))
-    d = ImageDraw.Draw(im)
-    for y in range(18, H, 28):
-        for x in range(18, W, 28):
-            c = (70, 64, 92, 255) if (x // 28 + y // 28) % 2 else (88, 66, 92, 255)
-            d.line((x - 3, y - 3, x + 3, y + 3), fill=c, width=1)
-            d.line((x - 3, y + 3, x + 3, y - 3), fill=c, width=1)
-    glow = Image.new('RGBA', (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse((620, 40, 1240, 620), fill=(120, 90, 170, 70))
-    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(120)))
-    return im
+    """Fond noir de la marque."""
+    return Image.new('RGBA', (W, H), BG + (255,))
 
 
 def brand(im):
-    """Signature en haut à gauche : Ferdinand. (point rose)"""
-    d = ImageDraw.Draw(im)
-    f = font('Bold', 30)
-    d.text((64, 52), 'Ferdinand', font=f, fill=TEXT)
-    w = d.textlength('Ferdinand', font=f)
-    d.text((64 + w, 52), '.', font=f, fill=PINK)
+    """Logo principal en haut à gauche (fichier de la marque, jamais redessiné)."""
+    im.alpha_composite(load('/brand/logo-FL-sur-noir.svg', 88), (64, 48))
 
 
 def text_block(im, title, subtitle, width=520, top=None):
     d = ImageDraw.Draw(im)
-    ft = font('ExtraBold', 96 if len(title) < 10 else 72 if len(title) < 16 else 58)
-    fs = font('Medium', 30)
+    ft = font(600, 96 if len(title) < 10 else 72 if len(title) < 16 else 58)
+    fs = font(400, 30)
     # sous-titre sur plusieurs lignes
     words, lines, cur = subtitle.split(), [], ''
     for w in words:
@@ -95,7 +94,7 @@ def text_block(im, title, subtitle, width=520, top=None):
     lines.append(cur)
     # titre : réduit, puis sur deux lignes si besoin, sans jamais dépasser `width`
     while d.textlength(title, font=ft) > width and ft.size > 56:
-        ft = font('ExtraBold', ft.size - 4)
+        ft = font(600, ft.size - 4)
     tl = [title]
     if d.textlength(title, font=ft) > width:
         ws = title.split()
@@ -135,7 +134,7 @@ def projects():
     s, gap = 150, 34
     x0, y0 = 1200 - 64 - 3 * s - 2 * gap, (H - 2 * s - gap) // 2 + 20
     for i, l in enumerate(logos):
-        tile = Image.new('RGBA', (s, s), (24, 23, 34, 255))
+        tile = Image.new('RGBA', (s, s), (22, 22, 24, 255))
         lg = load(l, 300)
         lg.thumbnail((s - 36, s - 36), Image.LANCZOS)
         tile.alpha_composite(lg, ((s - lg.width) // 2, (s - lg.height) // 2))
@@ -171,8 +170,8 @@ def photo():
         sd.line((0, y, W, y), fill=BG + (a,))
     im.alpha_composite(shade)
     d = ImageDraw.Draw(im)
-    d.text((64, 430), 'Photo', font=font('ExtraBold', 96), fill=TEXT)
-    d.text((66, 548), 'Ville, montagne et nuit · @panoramiqe', font=font('Medium', 30), fill=MUTED)
+    d.text((64, 430), 'Photo', font=font(600, 96), fill=TEXT)
+    d.text((66, 548), 'Ville, montagne et nuit · @panoramiqe', font=font(400, 30), fill=MUTED)
     save(im, 'photo')
 
 
@@ -180,10 +179,9 @@ def about():
     im = base()
     brand(im)
     text_block(im, 'About', 'Élève ingénieur à Télécom SudParis (IP Paris), en échange à l’UC3M. Code, data et curiosité.', width=560)
-    cv = Image.new('RGBA', (300, 300), (0, 0, 0, 0))
-    lg = load('/favicon.svg', 300)
-    cv.alpha_composite(lg)
-    im.alpha_composite(rounded(cv, 60), (1200 - 64 - 330, (H - 300) // 2 + 20))
+    # motif de la marque : le début de la courbe, à droite
+    m = load('/brand/motif-courbe-x.svg', 1500)
+    im.alpha_composite(m.crop((0, 0, 500, H)), (W - 500, 0))
     save(im, 'about')
 
 
@@ -199,12 +197,12 @@ def experiments():
         im = base()
         brand(im)
         d = ImageDraw.Draw(im)
-        d.text((64, 136), 'LAB', font=font('SemiBold', 26), fill=PINK)
+        d.text((64, 158), 'lab', font=font('mono', 26), fill=LILAC)
         sub = desc.group(1).replace('’', "'") if desc else ''
         sub = sub.split('. ')[0].rstrip('.')
         if len(sub) > 110:
             sub = sub[:107].rsplit(' ', 1)[0] + '…'
-        text_block(im, title.group(1), sub.replace("'", '’'), width=450, top=190)
+        text_block(im, title.group(1), sub.replace("'", '’'), width=450, top=206)
         th = rounded(load(thumb.group(1)), 22)  # 640x400 natif, pas d'agrandissement
         th.thumbnail((560, 350), Image.LANCZOS)
         im.alpha_composite(th, (1200 - 56 - th.width, (H - th.height) // 2 + 20))
