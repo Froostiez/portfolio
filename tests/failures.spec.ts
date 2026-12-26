@@ -1,6 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // What a visitor sees when something goes wrong: never a mute black screen.
+
+async function withoutWebGL(page: Page) {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext as any;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: any[]) {
+      return type.startsWith('webgl') ? null : get.call(this, type, ...rest);
+    } as any;
+  });
+}
 
 test('silk background falls back to a gradient when the graphics context is lost', async ({ page }) => {
   await page.goto('./projects/');
@@ -31,12 +40,7 @@ test('silk background is redrawn after a resize with reduced motion', async ({ p
 });
 
 test('tunnel explains itself without WebGL', async ({ page }) => {
-  await page.addInitScript(() => {
-    const get = HTMLCanvasElement.prototype.getContext as any;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: any[]) {
-      return type.startsWith('webgl') ? null : get.call(this, type, ...rest);
-    } as any;
-  });
+  await withoutWebGL(page);
   await page.goto('./photo/');
   await page.locator('[data-tunnel-open]').click();
   await expect(page.locator('.t-fail [data-l="fr"]')).toBeVisible();
@@ -60,4 +64,21 @@ test('flow map shows a still picture when the graphics context is lost', async (
   });
   await expect(page.locator('.still')).toBeVisible();
   await expect.poll(() => page.locator('.still').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+});
+
+test('the lab shows its list without WebGL, or when the graphics context is lost', async ({ page }) => {
+  await page.goto('./lab/');
+  await page.locator('[data-to="matiere"]').click();
+  await expect(page.locator('.matiere.ready')).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => document.querySelector<HTMLCanvasElement>('.world canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext());
+  await expect(page.locator('.lab-fail')).toBeVisible();
+  await expect(page.locator('.lab-grid')).toBeVisible();
+  await withoutWebGL(page);
+  for (const version of ['bocaux', 'matiere']) {
+    await page.evaluate((v) => localStorage.setItem('lab-version', v), version);
+    await page.goto('./about/');
+    await page.goto('./lab/');
+    await expect(page.locator('.lab-fail')).toBeVisible();
+    await expect(page.locator('.lab-grid')).toBeVisible();
+  }
 });

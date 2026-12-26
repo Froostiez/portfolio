@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import ReadMore from '../../components/ReadMore.astro';
 import Base from '../../layouts/Base.astro';
 import LabCylinder from '../../components/LabCylinder.astro';
+import LabWorlds from '../../components/LabWorlds.astro';
 import { experiments, categories, type Experiment, type CategoryId } from '../../content/experiments';
 import { url } from '../../utils';
 const tagEn: Record<string, string> = { 'génératif': 'generative', physique: 'physics', 'ia-images': 'ai-images', ia: 'ai', algorithmes: 'algorithms', typographie: 'typography' };
@@ -30,6 +31,7 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
 <Base title="Lab · Ferdinand Lacroix" description="Le lab de Ferdinand Lacroix : expériences interactives en WebGL, simulations, algorithmes et art génératif, à ouvrir dans le navigateur." image="/og/lab.jpg" imageAlt="Expériences du lab de Ferdinand Lacroix" bilingual>
   <main class="page lab">
     <h1>Lab</h1>
+    <LabWorlds />
     <p class="lead" data-l="fr">Un peu fourre-tout : des idées, des assets et des tests qui n’ont pas (encore) de projet.</p>
     <p class="lead" data-l="en">A bit of a catch-all: ideas, assets and tests that don’t have a project (yet).</p>
 

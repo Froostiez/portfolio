@@ -35,7 +35,8 @@ Measured by hand with Lighthouse (mobile, median of 3 runs) before merging a cha
 | Weight of the about page | 1.3 MB |
 | Weight of the projects page | 1.2 MB |
 | Weight of the home page | 0.4 MB |
-| Weight of the lab page | 0.3 MB |
+| Weight of the lab page, on a phone | 0.3 MB |
+| Weight of the lab page, on a computer (jars in 3D, loaded once the page is shown) | 11 MB |
 | Animations on a recent phone | 50 frames per second |
 | Build | 10 s |
 

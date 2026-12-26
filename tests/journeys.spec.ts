@@ -73,8 +73,44 @@ test('photo tunnel opens and closes', async ({ page }) => {
   await expect(tunnel).toBeHidden();
 });
 
-test('lab filters and cylinder view work', async ({ page, isMobile }) => {
+test('the lab opens in 3D, and the switch changes version and stops the previous one', async ({ page, isMobile }) => {
+  test.setTimeout(120_000);   // software WebGL is slow
+  const [first, second] = isMobile ? ['matiere', 'bocaux'] : ['bocaux', 'matiere'];
+  const heavy: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/scenes/bocaux/')) heavy.push(r.url()); });
+  await page.goto('./lab/#foret');
+  await expect(page.locator(`.world.${first}.ready`)).toBeVisible({ timeout: 50_000 });
+  if (isMobile) expect(heavy, 'the jars are not downloaded on a phone').toEqual([]);
+  await page.locator(`[data-to="${second}"]`).click();
+  await expect(page.locator('.world')).toHaveCount(1);
+  await expect(page.locator(`.world.${second}.ready`)).toBeVisible({ timeout: 50_000 });
+  await expect(page).toHaveURL(/#foret$/);   // same experiment in the other version
+  await page.locator('[data-to="liste"]').click();
+  await expect(page.locator('.world')).toHaveCount(0);
+  await expect(page.locator('.lab-fail')).toBeHidden();
+  await expect(page.locator('.lab-grid')).toBeVisible();
+  await page.goto('./about/');
+  await page.goto('./lab/');   // the last choice is kept
+  await expect(page.locator('.lab-grid')).toBeVisible();
+  await expect(page.locator('.world')).toHaveCount(0);
+});
+
+test('an experiment opens from the matter version', async ({ page }) => {
+  test.setTimeout(120_000);   // software WebGL is slow
+  await page.emulateMedia({ reducedMotion: 'reduce' });   // short transformations: software WebGL draws few frames per second
   await page.goto('./lab/');
+  await page.locator('[data-to="matiere"]').click();
+  await expect(page.locator('.matiere.ready')).toBeVisible({ timeout: 30_000 });
+  await page.locator('.matiere .open').click();
+  await page.locator('.matiere .panel button', { hasText: 'Pétales' }).click();
+  await expect(page).toHaveURL(/#petales$/, { timeout: 30_000 });
+  await page.locator('.matiere .enter').click();
+  await page.locator('.matiere .dl').click();
+  await expect(page).toHaveURL(/\/lab\/petales\/$/);
+});
+
+test('lab filters and cylinder view work', async ({ page, isMobile }) => {
+  await page.goto('./lab/#liste');
   if (isMobile) {   // folded behind one button on a phone
     await expect(page.locator('.controls')).toBeHidden();
     await page.locator('.fold').click();
@@ -164,7 +200,7 @@ test('a phone held sideways also reaches the projects, and home keeps its text c
 
 test('long card texts open in place on a phone', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'a computer shows the whole text');
-  for (const path of ['./lab/', './projects/']) {
+  for (const path of ['./lab/#liste', './projects/']) {
     await page.goto(path);
     // not in a slide that waits off screen: which texts are cut depends on the font of the system
     const more = page.locator('.read-more:not([inert] *):visible').first();

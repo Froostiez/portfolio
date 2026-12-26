@@ -65,7 +65,7 @@ const metaDescription = d.length <= 160 ? d : d.slice(0, 157).replace(/[\s,;:.]+
   <Demo>
     {experiment.copy !== false && <HeroCopy />}
     <div class="lab-bar">
-      <a class="pill glass" href={url('/lab')}><span data-l="fr">← Retour au lab</span><span data-l="en">← Back to the lab</span></a>
+      <a class="pill glass" href={url(`/lab/#${experiment.slug}`)}><span data-l="fr">← Retour au lab</span><span data-l="en">← Back to the lab</span></a>
       <Title class:list={['meta', twin && 'paired']}><span data-l="fr">{experiment.title}</span><span data-l="en">{experiment.titleEn}</span></Title>
       {twin && <a class="meta twin" href={url(`/lab/${twin.slug}`)}><span data-l="fr">{twin.title}</span><span data-l="en">{twin.titleEn}</span></a>}
     </div>
