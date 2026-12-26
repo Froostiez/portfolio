@@ -1,14 +1,13 @@
 ---
-// Closing signature: the logo turns into the leaf, once, when it scrolls into view.
-// The brand file is used as is (public/brand) and only loaded when the section shows up.
-// Full screen, so that the logo of the menu is out of sight: one logo at a time.
+// Closing signature, small, in the bottom right corner of its parent: the logo turns into the leaf, once,
+// when the corner is on screen. The brand file is used as is (public/brand) and only loaded at that moment.
 import { url } from '../utils';
 ---
-<section class="closing" data-closing={url('/brand/animation-logo-vers-feuille.svg')} aria-hidden="true"><div></div></section>
+<div class="closing" data-closing={url('/brand/animation-logo-vers-feuille.svg')} aria-hidden="true"></div>
 
 <style is:global>
-  .closing { min-height: 100vh; min-height: 100svh; display: grid; place-items: center; background: linear-gradient(transparent, #0b0b0b 35%); }
-  .closing > div { width: min(64vw, 60vh, 460px); aspect-ratio: 1; }
+  .closing { position: absolute; right: 28px; bottom: 28px; width: 92px; height: 92px; pointer-events: none; }
+  @media (max-width: 760px) { .closing { right: 14px; bottom: 26px; width: 68px; height: 68px; } }
   .closing svg { display: block; width: 100%; height: 100%; }
   /* same rules as in the file: moving version, or still leaf with reduced motion */
   .closing .st { display: none; }
@@ -19,7 +18,7 @@ import { url } from '../utils';
   const section = document.querySelector<HTMLElement>('[data-closing]');
   if (section) {
     let svg: SVGSVGElement | null = null, asked = false, inView = false;
-    const play = () => { if (svg && inView) { svg.unpauseAnimations(); watch.disconnect(); } };
+    const play = () => { if (svg && inView) { watch.disconnect(); setTimeout(() => svg!.unpauseAnimations(), 700); } };
     const load = async () => {
       asked = true;
       const res = await fetch(section.dataset.closing!);
@@ -27,7 +26,7 @@ import { url } from '../utils';
       const file = new DOMParser().parseFromString(await res.text(), 'image/svg+xml').documentElement;
       file.querySelector('style')?.remove();             // its two rules are in the style above
       svg = document.importNode(file, true) as unknown as SVGSVGElement;
-      section.firstElementChild!.append(svg);
+      section.append(svg);
       svg.pauseAnimations();
       svg.setCurrentTime(0);
       play();

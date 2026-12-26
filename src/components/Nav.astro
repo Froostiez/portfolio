@@ -16,6 +16,7 @@ const links = [
   <a class="logo" href={url('/')} aria-label="Ferdinand Lacroix">
     <img class="on-dark" src={url('/brand/logo-FL-sur-noir.svg')} alt="" width="51" height="44" />
     <img class="on-light" src={url('/brand/logo-FL-noir.svg')} alt="" width="51" height="44" loading="lazy" />
+    <span class="name">Ferdinand<i>.</i></span>
   </a>
   <nav class="links">
     {links.map((l) => <a href={url(l.href)} aria-current={isHere(l.href) ? 'page' : undefined}>{l.label}</a>)}
@@ -81,7 +82,10 @@ const links = [
   }
   .nav.overlay { position: absolute; inset: 0 0 auto 0; }
   :global(body:not(.has-hero)) .nav { position: fixed; inset: 0 0 auto 0; background: rgba(11,11,11,.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
-  .logo { display: block; flex: none; }
+  .logo { display: flex; align-items: center; gap: 12px; flex: none; text-decoration: none; color: #fff; }
+  .logo .name { font-weight: 600; font-size: 1.2rem; letter-spacing: -0.03em; line-height: 1; }
+  .logo .name i { font-style: normal; color: var(--accent); }
+  @media (max-width: 350px) { .logo .name { display: none; } }
   .logo img { display: block; width: auto; height: 44px; }
   .logo .on-light { display: none; }
   .links { display: flex; gap: 28px; margin-left: auto; }
