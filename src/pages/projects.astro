@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import Coin from '../components/Coin.astro';
 import { projects } from '../content/projects';
+import TrailsFooter from '../components/TrailsFooter.astro';
 import { url } from '../utils';
 import ProjectsReveal from '../components/ProjectsReveal.astro';
 
@@ -67,6 +68,7 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
       })}
     </div>
   </main>
+  <TrailsFooter />
   <dialog class="player" aria-label="Démo vidéo">
     <button class="close" type="button" aria-label="Fermer">×</button>
     <video controls playsinline preload="none"></video>
