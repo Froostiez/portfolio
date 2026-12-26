@@ -74,8 +74,9 @@ def base():
 
 
 def brand(im):
-    """Logo principal en haut à gauche (fichier de la marque, jamais redessiné)."""
-    im.alpha_composite(load('/brand/logo-FL-sur-noir.svg', 88), (64, 48))
+    """Logo avec le nom, en haut à gauche : l'aperçu est souvent vu par des gens qui ne me connaissent pas.
+    Fichier de la marque, jamais redessiné."""
+    im.alpha_composite(load('/brand/horizontal-sur-noir.svg', 400), (64, 48))
 
 
 def text_block(im, title, subtitle, width=520, top=None):
