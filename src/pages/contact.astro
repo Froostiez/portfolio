@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import ClosingLeaf from '../components/ClosingLeaf.astro';
 import { url } from '../utils';
 
 const links = [
@@ -45,6 +46,7 @@ const slats = Array.from({ length: 12 }, (_, i) => i);
       </p>
     </div>
   </main>
+  <ClosingLeaf />
 </Base>
 
 <script>

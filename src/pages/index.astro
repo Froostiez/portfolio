@@ -1,9 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
 import CurveMotif from '../components/CurveMotif.astro';
+import SiteOpening from '../components/SiteOpening.astro';
+import openingInit from '../scripts/opening-init.js?raw';
 import { url } from '../utils';
 ---
 <Base title="Ferdinand Lacroix · Portfolio & Lab" description="Portfolio et laboratoire d’expériences de Ferdinand Lacroix, élève ingénieur à Télécom SudParis. / Portfolio and lab of experiments." bilingual>
+  <script is:inline slot="head" set:html={openingInit} />
+  <SiteOpening />
   <main class="home">
     <div class="intro">
       <div>

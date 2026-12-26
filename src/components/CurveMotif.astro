@@ -45,15 +45,16 @@ import { url } from '../utils';
     const pointer = { x: 0, y: 0, on: false };
 
     const measure = () => {
-      const r = root.getBoundingClientRect(), i = img.getBoundingClientRect();
-      if (!i.width) return;
+      // offset sizes: not changed by the zoom of the page during the opening
+      const width = root.clientWidth, height = root.clientHeight;
+      if (!img.offsetWidth) return;
       dpr = Math.min(devicePixelRatio || 1, 2);
-      scale = i.width / 1920;
-      left = (r.left - i.left) / scale;          // visible part of the drawing
-      top = (r.top - i.top) / scale;
-      canvas.width = Math.round(r.width * dpr);
-      canvas.height = Math.round(r.height * dpr);
-      canvas.style.cssText = `inset:0;width:${r.width}px;height:${r.height}px`;
+      scale = img.offsetWidth / 1920;
+      left = -img.offsetLeft / scale;              // visible part of the drawing
+      top = -img.offsetTop / scale;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.cssText = `inset:0;width:${width}px;height:${height}px`;
     };
 
     const frame = (now: number) => {
@@ -87,6 +88,8 @@ import { url } from '../utils';
     measure();
     root.append(canvas);
     root.classList.add('live');
+    // the curve starts when the opening uncovers the page
+    if (document.documentElement.classList.contains('opening')) await new Promise((go) => addEventListener('site-open', go, { once: true }));
     t0 = performance.now();
     wake();
 
