@@ -107,6 +107,27 @@ test('the 3D project tells each chapter in plain text on a phone', async ({ page
   expect(await shown.locator('p:visible').innerText()).not.toBe(first);
 });
 
+test('the opening of the home page never brings a scrollbar', async ({ page }) => {
+  // sizes read on every frame: a scrollbar would shift the page, then vanish when the opening ends
+  await page.addInitScript(() => {
+    const w = window as unknown as { extra: number; frames: number };
+    w.extra = w.frames = 0;
+    const read = () => {
+      if (document.querySelector('.site-opening.ready')) {
+        w.frames++;
+        for (const e of [document.documentElement, document.body]) w.extra = Math.max(w.extra, e.scrollHeight - e.clientHeight);
+      }
+      requestAnimationFrame(read);
+    };
+    read();
+  });
+  await page.goto('./');
+  await expect(page.locator('.site-opening')).toHaveCount(0, { timeout: 20_000 });
+  const { extra, frames } = await page.evaluate(() => { const w = window as unknown as { extra: number; frames: number }; return { extra: w.extra, frames: w.frames }; });
+  expect(frames).toBeGreaterThan(5);
+  expect(extra).toBe(0);
+});
+
 test('home says who I am, and one gesture leads to the first project', async ({ page }) => {
   await page.goto('./');
   await page.keyboard.press('Escape'); // skips the opening of the first visit
