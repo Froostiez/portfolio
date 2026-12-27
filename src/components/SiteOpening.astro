@@ -10,7 +10,8 @@ if (paths.length !== 3) throw new Error('logo-FL-sur-noir.svg: expected the F, t
 
 <style is:global>
   .site-opening { display: none; }
-  html.opening { overflow: hidden; }
+  /* the hero is drawn a little too large during the opening: cut it here, or it brings a scrollbar that shifts the page */
+  html.opening main { overflow: clip; }
   html.opening .site-opening {
     display: block; position: fixed; inset: 0; z-index: 100; background: #0b0b0b; cursor: pointer;
     animation: opening-safety 0s 8s forwards;   /* the page is never stuck behind it */
