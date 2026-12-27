@@ -16,7 +16,7 @@ const links = [
   <a class="logo" href={url('/')} aria-label="Ferdinand Lacroix">
     <img class="on-dark" src={url('/brand/logo-FL-sur-noir.svg')} alt="" width="51" height="44" />
     <img class="on-light" src={url('/brand/logo-FL-noir.svg')} alt="" width="51" height="44" loading="lazy" />
-    <span class="name">Ferdinand<i>.</i></span>
+    {here !== '/' && <span class="name">Ferdinand<i>.</i></span>}   {/* the home page already shows the full name */}
   </a>
   <nav class="links">
     {links.map((l) => <a href={url(l.href)} aria-current={isHere(l.href) ? 'page' : undefined}>{l.label}</a>)}
@@ -123,7 +123,7 @@ const links = [
     .sheet {
       display: flex; flex-direction: column; justify-content: space-between; position: fixed; inset: 0; z-index: 1;
       height: 100vh; height: 100dvh; padding: 96px 24px calc(28px + env(safe-area-inset-bottom));
-      background: var(--bg) url('../assets/brand/fond-discret-noir-tuile.svg') 60px 110px / 320px;
+      background: var(--bg);
       opacity: 0; transition: opacity .25s ease; overscroll-behavior: contain;
     }
     .sheet[hidden] { display: none; }
