@@ -1,5 +1,4 @@
-/* Brand: Instrument Sans (names, titles, buttons 600, text 400) and JetBrains Mono (small code-like labels) */
-@font-face { font-family: 'Instrument Sans'; font-style: normal; font-weight: 400 700; font-display: swap; src: url('../assets/fonts/instrument-sans.woff2') format('woff2'); }
+/* System font for the text, JetBrains Mono for small code-like labels */
 @font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('../assets/fonts/jetbrains-mono-400.woff2') format('woff2'); }
 :root {
   --bg: #0b0b0b;
@@ -8,7 +7,7 @@
   --muted: #a8a8b2;
   --accent: #c9b8f5;   /* brand lilac: never as text on white */
   --ink: #0b0b0b;      /* text on lilac or white */
-  --sans: 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
   --line: rgba(255, 255, 255, 0.12);
 }
@@ -24,7 +23,7 @@ body {
 }
 a { color: inherit; }
 .page { max-width: 1000px; margin: 0 auto; padding: 120px 24px 80px; }
-.page h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.05; letter-spacing: -0.04em; margin: 0 0 12px; font-weight: 600; }
+.page h1 { font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.05; letter-spacing: -0.03em; margin: 0 0 12px; font-weight: 800; }
 .page .lead { color: var(--muted); max-width: 60ch; font-size: 1.1rem; margin: 0 0 48px; }
 .grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .card {
@@ -44,10 +43,10 @@ a.card:hover { transform: translateY(-3px); border-color: var(--accent); }
 .list b { color: var(--text); font-weight: 600; }
 .btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
 .pill {
-  display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; border-radius: 14px;
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; border-radius: 999px;
   text-decoration: none; font-weight: 600; font-size: .95rem; border: 1px solid transparent;
 }
-.pill.glass { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; }
+.pill.glass { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); color: #fff; }
 .pill.solid { background: var(--accent); color: var(--ink); }
 /* Boutons magnétiques (src/scripts/magnetic.ts) : le texte est enveloppé dans .mag-label */
 .mag-label { display: inline-flex; align-items: center; gap: inherit; pointer-events: none; }
