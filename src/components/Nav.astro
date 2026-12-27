@@ -16,7 +16,7 @@ const links = [
   <a class="logo" href={url('/')} aria-label="Ferdinand Lacroix">
     <img class="on-dark" src={url('/brand/logo-FL-sur-noir.svg')} alt="" width="51" height="44" />
     <img class="on-light" src={url('/brand/logo-FL-noir.svg')} alt="" width="51" height="44" loading="lazy" />
-    {here !== '/' && <span class="name">Ferdinand<i>.</i></span>}   {/* the home page already shows the full name */}
+    {here !== '/' && <span class="name">Ferdinand<i></i></span>}   {/* the home page already shows the full name */}
   </a>
   <nav class="links">
     {links.map((l) => <a href={url(l.href)} aria-current={isHere(l.href) ? 'page' : undefined}>{l.label}</a>)}
@@ -84,7 +84,8 @@ const links = [
   :global(body:not(.has-hero)) .nav { position: fixed; inset: 0 0 auto 0; background: rgba(11,11,11,.78); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
   .logo { display: flex; align-items: center; gap: 12px; flex: none; text-decoration: none; color: #fff; }
   .logo .name { font-weight: 600; font-size: 1.2rem; letter-spacing: -0.03em; line-height: 1; }
-  .logo .name i { font-style: normal; color: var(--accent); }
+  /* round dot: the full stop of the font is square */
+  .logo .name i, .sheet-links a[aria-current]::after { content: ''; display: inline-block; width: .2em; height: .2em; margin-left: .08em; border-radius: 50%; background: var(--accent); }
   @media (max-width: 350px) { .logo .name { display: none; } }
   .logo img { display: block; width: auto; height: 44px; }
   .logo .on-light { display: none; }
@@ -136,7 +137,6 @@ const links = [
     }
     .sheet.on .sheet-links a { opacity: 1; transform: none; }
     .sheet-links a[aria-current] { color: #fff; }
-    .sheet-links a[aria-current]::after { content: '.'; color: var(--accent); }
     .sheet-foot { display: flex; gap: 20px; }
     .sheet-foot a { color: var(--muted); text-decoration: none; font-size: .95rem; padding: 8px 0; }
     /* le menu passe au-dessus du hero et de la barre floue */
