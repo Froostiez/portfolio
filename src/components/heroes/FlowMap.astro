@@ -1,0 +1,302 @@
+---
+// Flow map: the streamlines of a flow, drawn as the contour lines of its stream function, like a relief map.
+// Two gestures: a move drags the lines and leaves a wake that slowly closes, a long press gathers them
+// into a vortex that follows the cursor. A click sends a ring.
+// WebGL2, one full-screen shader, no library. Settings are in the CONFIG block of the script below.
+import HeroShell from './HeroShell.astro';
+import { url } from '../../utils';
+---
+<HeroShell name="flow-map">
+  <img class="still" src={url('/images/lab/thumbs/carte-de-flux.webp')} alt="" loading="lazy" />
+  <slot />
+  <p class="how">
+    <span data-l="fr">Glisse pour tracer un sillage, reste appuyé pour un tourbillon</span>
+    <span data-l="en">Move to leave a wake, press and hold for a vortex</span>
+  </p>
+</HeroShell>
+
+<style>
+  /* Without WebGL: a still picture of the map (not downloaded otherwise) */
+  .still { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .7; }
+  :global(.hero-shell.nogl) .still { display: block; }
+  :global(.hero-shell.nogl) :global(canvas) { visibility: hidden; }
+
+  .how {
+    position: absolute; left: 18px; right: 18px; top: 104px; margin: 0; text-align: center; font-size: .95rem; line-height: 1.4;
+    text-shadow: 0 0 10px #0b0b0b, 0 0 4px #0b0b0b; animation: how 9s ease both; transition: opacity .6s ease;
+  }
+  :global(.hero-shell.learned) .how { opacity: 0; animation: none; }
+  @keyframes how { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+  @media (max-width: 820px) { .how { top: 140px; } }
+  @media (prefers-reduced-motion: reduce) { .how { display: none; } } /* still picture: no gesture */
+  :global(.hero-shell.nogl) .how { display: none; }
+</style>
+
+<script>
+  // ───────── CONFIG ─────────
+  const VIEW = 2.36;           // height of the scene, in field units
+  const MAX_DPR = 2, MIN_DPR = 1;
+  const SLOW_MS = 22;          // slower than this per frame on average: draw fewer pixels
+  const LINE = 0.83;           // half width of a line, CSS px
+  const FOLLOW = 24;           // how fast the trail joins the cursor (1/s, applied twice: a sudden swipe becomes a round curve)
+  const WAKE_R = 0.3;          // half width of the wake, field units
+  const WAKE_PULL = 0.6;       // how far the lines are dragged (under 1, or they would fold)
+  const WAKE_FADE = 0.75;      // how fast the lines come back (1/s)
+  const WAKE_SPREAD = 0.012;   // how fast the wake widens
+  const GLOW_FADE = 1.1;       // how fast its pink light goes out (1/s)
+  const CELL = 0.045;          // size of a cell of the wake grid, field units
+  const HOLD = 0.3, STILL = 0.07; // a press of 0.3 s that moved less than this (field units) starts the vortex
+  const PUSH = 0.12;           // vortex: how much the cursor pushes the field aside
+  const SPRING = 46, DAMP = 3.1; // the pushed field swings back
+  const CALM = 1.7;            // how fast the stirred field calms down (1/s)
+  const RIPPLES = 3, RIPPLE_LIFE = 2.6; // rings sent by a click or a tap (s)
+
+  const VERT = `#version 300 es
+  in vec2 a; void main(){ gl_Position = vec4(a, 0., 1.); }`;
+
+  const FRAG = `#version 300 es
+  precision highp float; precision highp sampler2D;
+  uniform vec2 uRes, uHill, uGrid; // canvas size (px), pink hill, size of the wake grid (field units)
+  uniform float uT, uUnit, uDpr, uLine, uStir, uShift; // time, px per field unit, dpr, half line (px), agitation, sideways push
+  uniform vec4 uRip[${RIPPLES}];      // x, y, radius, strength
+  uniform sampler2D uNoise, uWake;    // random table; wake: drag (xy), light (z)
+  out vec4 o;
+
+  // The random numbers come from a table, not from a formula: some phones round formulas and show seams.
+  // One texel holds the 4 corners of a cell; the blend is done here because texture filtering is too coarse.
+  float noise(vec2 p){
+    vec2 i = floor(p), f = p - i; f = f*f*(3.-2.*f);
+    vec4 c = texelFetch(uNoise, ivec2(i) & 255, 0);
+    return mix(mix(c.x, c.y, f.x), mix(c.z, c.w, f.x), f.y);
+  }
+  float rnd(float n){ return texelFetch(uNoise, ivec2(int(n) & 255, 77), 0).x; }
+  float fbm(vec2 p){ float a = .5, s = 0.; for(int i=0;i<4;i++){ s += a*noise(p); p = mat2(1.6,1.2,-1.2,1.6)*p+3.1; a *= .5; } return s; }
+
+  // smooth (cubic B-spline) reading of the wake grid: the cells never show
+  vec3 wake(vec2 p){
+    vec2 n = vec2(textureSize(uWake, 0)), x = (p/uGrid + .5)*n - .5, i = floor(x), f = x - i;
+    vec2 g = 1.-f, w0 = g*g*g/6., w3 = f*f*f/6., w1 = 2./3. - .5*f*f*(2.-f), w2 = 1.-w0-w1-w3;
+    vec2 s0 = w0+w1, s1 = w2+w3, a = (i-.5+w1/s0)/n, b = (i+1.5+w3/s1)/n;
+    return s0.y*(s0.x*texture(uWake, a).xyz + s1.x*texture(uWake, vec2(b.x,a.y)).xyz)
+         + s1.y*(s0.x*texture(uWake, vec2(a.x,b.y)).xyz + s1.x*texture(uWake, b).xyz);
+  }
+
+  void main(){
+    vec2 p = (gl_FragCoord.xy - .5*uRes)/uUnit;
+    vec3 k = wake(p);
+    vec2 q = p - k.xy; // the lines are read where they were before the drag
+    float lit = k.z;
+    q.x += uShift*.3;
+
+    // stream function: slow noise and a pink hill that wanders. The flow runs along its level lines.
+    float h = length(q - vec2(uShift*.3, 0.) - uHill);
+    float s = fbm(q*.95 + vec2(uT*.035, 4.))*2. + .5*noise(q*2.2 - uT*.05) + exp(-h*2.4)*1.3*(1.+uStir)
+      + uStir*.25*sin(q.y*6. + uT*3.);
+    for(int i=0;i<${RIPPLES};i++){ float x = length(p-uRip[i].xy) - uRip[i].z; s += uRip[i].w*exp(-x*x*26.); }
+    float pink = max(smoothstep(.9, 0., h)*.9, lit);
+
+    vec3 c = vec3(.05, .04, .085);
+    for(int j=0;j<3;j++){
+      float K = float(j), v = s*(11.+K*9.) + K*.37;
+      float w = max(fwidth(v), 1e-4), id = floor(v), z = rnd(id);
+      // light runs along each line at its own speed
+      float glow = .35 + .65*smoothstep(.25, .8, noise(vec2(id*3.1, (q.x+q.y*1.7)*2.6 - uT*(.7+z))));
+      float line = smoothstep(w*uLine, 0., abs(fract(v)-.5))*(glow+lit*.35)*smoothstep(1.2, .25, w*uDpr/1.5);
+      c += line*(.95-.24*K)*mix(vec3(.62,.5,1.), vec3(1.,.72,.85), pink + .2*z);
+    }
+    o = vec4(c + vec3(.35,.22,.45)*(exp(-h*3.)*.5 + lit*.13), 1.);
+  }`;
+
+  function start(root: HTMLElement) {
+    const canvas = root.querySelector('canvas')!;
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    if (!gl) { root.classList.add('nogl'); return; }
+    canvas.addEventListener('webglcontextlost', () => root.classList.add('nogl'));
+
+    const prog = gl.createProgram()!;
+    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
+      const s = gl.createShader(type)!;
+      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+    }
+    gl.bindAttribLocation(prog, 0, 'a');
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { root.classList.add('nogl'); return; }
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); // one triangle covers the screen
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const U = Object.fromEntries(['uRes', 'uHill', 'uGrid', 'uT', 'uUnit', 'uDpr', 'uLine', 'uStir', 'uShift', 'uRip', 'uNoise', 'uWake'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+
+    const texture = (unit: number, filter: number, wrap: number) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter);
+      for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, wrap);
+    };
+    // random table, always the same one (fixed seed), so that the picture matches the thumbnail
+    const N = 256, rand = new Uint8Array(N * N), table = new Uint8Array(N * N * 4);
+    let seed = 1;
+    for (let i = 0; i < rand.length; i++) { seed = (seed * 48271) % 2147483647; rand[i] = seed >> 15; }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const at = (i: number, j: number) => rand[((y + j) & 255) * N + ((x + i) & 255)];
+      table.set([at(0, 0), at(1, 0), at(0, 1), at(1, 1)], (y * N + x) * 4);
+    }
+    texture(0, gl.NEAREST, gl.REPEAT);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, table);
+    texture(1, gl.LINEAR, gl.CLAMP_TO_EDGE);
+    gl.uniform1i(U.uNoise, 0); gl.uniform1i(U.uWake, 1);
+
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let w = 1, h = 1, unit = 1, t = 25, maxDpr = MAX_DPR;
+    const to = { x: 0, y: 0 }, from = { x: 0, y: 0 }; // cursor now, and at the last frame (field units)
+    const mid = { x: 0, y: 0 }, tip = { x: 0, y: 0 }; // smoothed twice: tip draws the wake
+    const hill = { x: 0.35, y: 0.2 };
+    let held = false, shift = 0, speed = 0, goal = 0, stir = 0;
+    const press = { on: false, age: 0, x: 0, y: 0 }; // a press that may still become a vortex
+    let on = false, touched = false, ghost = 0;
+    const rip = Array.from({ length: RIPPLES }, () => ({ x: 0, y: 0, age: RIPPLE_LIFE }));
+    let ripNext = 0;
+    const ripData = new Float32Array(RIPPLES * 4);
+
+    // ── Wake: a small grid on the processor, 4 numbers per cell (drag x, drag y, light, unused)
+    let gw = 1, gh = 1, grid = new Float32Array(4), next = grid;
+    /** Drags the grid along a short move. The lines go with it in the middle and curl back on both sides, like water. */
+    const pull = (x: number, y: number, mx: number, my: number) => {
+      const R = WAKE_R, reach = R * 2.4, len = Math.hypot(mx, my);
+      const cx = x / CELL + gw / 2 - 0.5, cy = y / CELL + gh / 2 - 0.5, n = reach / CELL;
+      for (let j = Math.max(0, Math.ceil(cy - n)); j <= Math.min(gh - 1, cy + n); j++) {
+        for (let i = Math.max(0, Math.ceil(cx - n)); i <= Math.min(gw - 1, cx + n); i++) {
+          const dx = (i - cx) * CELL, dy = (j - cy) * CELL, g = Math.exp(-(dx * dx + dy * dy) / (R * R)) * WAKE_PULL;
+          const c = (2 / (R * R)) * (mx * dy - my * dx), k = (j * gw + i) * 4;
+          grid[k] += g * (mx - c * dy);
+          grid[k + 1] += g * (my + c * dx);
+          grid[k + 2] += (1 - grid[k + 2]) * (1 - Math.exp(-g * len * 5));
+        }
+      }
+    };
+    const relax = (dt: number) => {
+      const s = Math.min(0.2, (WAKE_SPREAD * dt) / (CELL * CELL)), back = Math.exp(-dt * WAKE_FADE), dim = Math.exp(-dt * GLOW_FADE);
+      for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+        const k = (j * gw + i) * 4, l = i ? k - 4 : k, r = i < gw - 1 ? k + 4 : k, b = j ? k - gw * 4 : k, u = j < gh - 1 ? k + gw * 4 : k;
+        for (let c = 0; c < 3; c++) next[k + c] = (grid[k + c] + s * (grid[l + c] + grid[r + c] + grid[b + c] + grid[u + c] - 4 * grid[k + c])) * (c < 2 ? back : dim);
+      }
+      [grid, next] = [next, grid];
+    };
+
+    const draw = () => {
+      if (gl.isContextLost()) return;
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, gw, gh, 0, gl.RGBA, gl.FLOAT, grid);
+      rip.forEach((p, i) => {
+        const a = p.age / RIPPLE_LIFE;
+        ripData.set([p.x, p.y, p.age * 0.75, a < 1 ? 0.3 * Math.min(1, a * 7) * (1 - a) ** 2 : 0], i * 4);
+      });
+      gl.uniform4fv(U.uRip, ripData);
+      gl.uniform2f(U.uHill, hill.x, hill.y);
+      gl.uniform1f(U.uStir, stir); gl.uniform1f(U.uShift, shift);
+      gl.uniform1f(U.uT, t);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+    const resize = () => {
+      const r = root.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, maxDpr);
+      w = Math.max(1, r.width); h = Math.max(1, r.height); unit = h / VIEW;
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+      const cols = Math.ceil(w / unit / CELL) + 4, rows = Math.ceil(VIEW / CELL) + 4;
+      if (cols !== gw || rows !== gh) { gw = cols; gh = rows; grid = new Float32Array(gw * gh * 4); next = new Float32Array(gw * gh * 4); }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(U.uRes, canvas.width, canvas.height);
+      gl.uniform2f(U.uGrid, gw * CELL, gh * CELL);
+      gl.uniform1f(U.uUnit, unit * dpr); gl.uniform1f(U.uDpr, dpr);
+      gl.uniform1f(U.uLine, Math.max(1.25, LINE * dpr)); // under 1.25 px the lines would look jagged
+      draw();
+    };
+
+    const place = (x: number, y: number) => { for (const p of [to, from, mid, tip]) { p.x = x; p.y = y; } };
+    const step = (dt: number) => {
+      t += dt;
+      // one gesture plays by itself at the start, to show what the cursor or the finger can do
+      if (!touched && ghost < 3.4) {
+        ghost += dt;
+        const k = Math.min(1, Math.max(0, (ghost - 1) / 2)), e = k * k * (3 - 2 * k), half = Math.min(w / unit / 2, 1.2);
+        const x = (e - 0.5) * 1.3 * half, y = -0.25 + 0.3 * Math.sin(e * 5);
+        if (k === 0) place(x, y); else { to.x = x; to.y = y; }
+        on = k > 0 && k < 1;
+      }
+      relax(dt);
+      // the move of this frame is cut in small pieces: a fast swipe leaves the same trail as a slow one
+      const n = Math.min(60, Math.max(4, Math.ceil(Math.hypot(to.x - tip.x, to.y - tip.y) / (WAKE_R * 0.2))));
+      const k = 1 - Math.exp((-dt / n) * FOLLOW);
+      for (let i = 1; i <= n; i++) {
+        const x = tip.x, y = tip.y;
+        mid.x += (from.x + ((to.x - from.x) * i) / n - mid.x) * k; mid.y += (from.y + ((to.y - from.y) * i) / n - mid.y) * k;
+        tip.x += (mid.x - x) * k; tip.y += (mid.y - y) * k;
+        if (!held && Math.hypot(tip.x - x, tip.y - y) > 1e-5) pull(tip.x, tip.y, tip.x - x, tip.y - y);
+      }
+      if (press.on) {
+        press.age += dt;
+        if (Math.hypot(to.x - press.x, to.y - press.y) > STILL) press.on = false; // a drag, not a long press
+        else if (press.age > HOLD) { held = true; press.on = false; goal = 0.7; root.classList.add('learned'); }
+      }
+      // the pink hill wanders by itself, or becomes the vortex under the cursor
+      const near = 1 - Math.exp(-dt * (held ? 7 : 1.8));
+      hill.x += ((held ? tip.x : Math.sin(t * 0.3) * 0.4) - hill.x) * near;
+      hill.y += ((held ? tip.y : Math.cos(t * 0.23) * 0.55) - hill.y) * near;
+      if (held) speed = Math.max(-3, Math.min(3, speed + (to.x - from.x) * PUSH));
+      speed += (-SPRING * shift - DAMP * speed) * dt;
+      shift = Math.max(-0.34, Math.min(0.34, shift + speed * dt));
+      goal = Math.max(goal * Math.exp(-dt * CALM), Math.min(1, Math.max(0, Math.abs(speed) - 0.35) * 0.8));
+      stir += (goal - stir) * (1 - Math.exp(-dt * 9));
+      from.x = to.x; from.y = to.y;
+      for (const p of rip) p.age += dt;
+    };
+
+    let raf = 0, last = 0, visible = true, frames = 0, spent = 0;
+    const loop = (ms: number) => {
+      raf = 0;
+      if (!visible || document.hidden || gl.isContextLost()) return;
+      const dt = Math.min(0.05, Math.max(0, (ms - last) / 1000));
+      last = ms;
+      step(dt);
+      // weak graphics card: lower the resolution instead of the frame rate
+      spent += dt;
+      if (++frames === 45) {
+        if (spent / frames > SLOW_MS / 1000 && Math.min(devicePixelRatio || 1, maxDpr) > MIN_DPR) {
+          maxDpr = Math.max(MIN_DPR, Math.min(devicePixelRatio, maxDpr) * 0.8);
+          resize();
+        }
+        frames = spent = 0;
+      }
+      draw();
+      raf = requestAnimationFrame(loop);
+    };
+    const play = () => { if (!reduced && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); } };
+
+    const point = (e: PointerEvent) => {
+      const r = root.getBoundingClientRect();
+      const x = (e.clientX - r.left - w / 2) / unit, y = -(e.clientY - r.top - h / 2) / unit;
+      if (on && touched) { to.x = x; to.y = y; } else place(x, y); // a new finger does not drag the lines from the last one
+      on = touched = true;
+    };
+    const release = () => { held = press.on = false; };
+    const off = () => { release(); if (touched) on = false; };
+    root.addEventListener('pointermove', point);
+    root.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target as Element).closest('a, button')) return;
+      if (e.pointerType !== 'mouse') on = false;
+      point(e);
+      Object.assign(rip[ripNext++ % RIPPLES], { x: to.x, y: to.y, age: 0 });
+      Object.assign(press, { on: true, age: 0, x: to.x, y: to.y });
+    });
+    root.addEventListener('pointerleave', off);
+    for (const type of ['pointerup', 'pointercancel'] as const) root.addEventListener(type, (e) => { if (e.pointerType === 'mouse') release(); else off(); });
+    root.addEventListener('contextmenu', (e) => { if (held) e.preventDefault(); }); // a long press opens a menu on some phones
+
+    new ResizeObserver(resize).observe(root);
+    new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) play(); }).observe(root);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) play(); });
+    play();
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-hero="flow-map"]').forEach(start);
+</script>

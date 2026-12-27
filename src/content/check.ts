@@ -7,7 +7,7 @@ import { projects, type ProjectKind } from './projects';
 
 const kinds: ProjectKind[] = ['web', 'android', 'pro', 'course', 'lab'];
 const titleStyles = ['vegamon', 'mysteria', 'fire', 'miette', 'dtc'];
-const groups = ['brush-reveal', 'galerie'];
+const groups = ['brush-reveal', 'galerie', 'flux'];
 const hasBlank = (list: string[] = []) => !list.length || list.some((t) => !t?.trim());
 
 /** Width and height written in the header of a .webp file. */

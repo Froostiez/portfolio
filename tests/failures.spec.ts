@@ -50,3 +50,14 @@ test('photo viewer says when a photo cannot be loaded', async ({ page }) => {
   await page.locator('.shot').first().click();
   await expect(page.locator('.viewer figcaption')).toContainText('n’a pas pu être chargée');
 });
+
+test('flow map shows a still picture when the graphics context is lost', async ({ page }) => {
+  await page.goto('./lab/carte-de-flux/');
+  await expect(page.locator('.still')).toBeHidden();
+  await page.evaluate(() => {
+    const gl = document.querySelector<HTMLCanvasElement>('.hero-shell canvas')!.getContext('webgl2')!;
+    gl.getExtension('WEBGL_lose_context')!.loseContext();
+  });
+  await expect(page.locator('.still')).toBeVisible();
+  await expect.poll(() => page.locator('.still').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+});
