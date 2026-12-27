@@ -143,7 +143,8 @@ test('long card texts open in place on a phone', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'a computer shows the whole text');
   for (const path of ['./lab/', './projects/']) {
     await page.goto(path);
-    const more = page.locator('.read-more:visible').first();
+    // not in a slide that waits off screen: which texts are cut depends on the font of the system
+    const more = page.locator('.read-more:not([inert] *):visible').first();
     const text = more.locator('xpath=preceding-sibling::p[@data-l="fr"]');
     const cut = await text.evaluate((p) => p.clientHeight);
     await more.click();
