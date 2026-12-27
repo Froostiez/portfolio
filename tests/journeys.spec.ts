@@ -109,6 +109,8 @@ test('the 3D project tells each chapter in plain text on a phone', async ({ page
 
 test('home says who I am, and one gesture leads to the first project', async ({ page }) => {
   await page.goto('./');
+  await page.keyboard.press('Escape'); // skips the opening of the first visit
+  await expect(page.locator('.site-opening')).toHaveCount(0);
   await expect(page.locator('.who')).toContainText('Ferdinand Lacroix');
   await expect(page.locator('.who')).toBeInViewport();
   await page.locator('main a[href$="projects"]').click();
