@@ -27,24 +27,21 @@ if (paths.length !== 3) throw new Error('logo-FL-sur-noir.svg: expected the F, t
   const cover = document.querySelector<HTMLElement>('.site-opening');
   if (cover && root.classList.contains('opening')) {
     const HOLD = 0.9;                                    // seconds: the still logo
-    const page = document.querySelector<HTMLElement>('main');
+    const page = document.querySelector<HTMLElement>('.hero');
     const keys = new AbortController();
-    let raf = 0, t = -HOLD, last = 0, shown = false;
+    let raf = 0, t = -HOLD, last = 0;
 
-    const reveal = () => { if (!shown) { shown = true; dispatchEvent(new Event('site-open')); } };
     const finish = () => {
       cancelAnimationFrame(raf);
       keys.abort();
       root.classList.remove('opening');
       cover.remove();
       if (page) page.style.transform = '';
-      reveal();
     };
     const skip = () => {
       keys.abort();
       cancelAnimationFrame(raf);
       if (page) page.style.transform = '';
-      reveal();
       cover.classList.add('skip');
       setTimeout(finish, 260);
     };
@@ -56,7 +53,6 @@ if (paths.length !== 3) throw new Error('logo-FL-sur-noir.svg: expected the F, t
         last = now;
         const open = draw(Math.max(0, t));               // 0 to 1: how far the page is uncovered
         if (page) page.style.transform = `scale(${1.08 - 0.08 * open})`;
-        if (open > 0.02) reveal();
         if (t >= END) finish(); else raf = requestAnimationFrame(frame);
       };
       draw(0);

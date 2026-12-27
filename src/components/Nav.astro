@@ -16,7 +16,7 @@ const links = [
   <a class="logo" href={url('/')} aria-label="Ferdinand Lacroix">
     <img class="on-dark" src={url('/brand/logo-FL-sur-noir.svg')} alt="" width="51" height="44" />
     <img class="on-light" src={url('/brand/logo-FL-noir.svg')} alt="" width="51" height="44" loading="lazy" />
-    {here !== '/' && <span class="name">Ferdinand<i></i></span>}   {/* the home page already shows the full name */}
+    <span class="name">Ferdinand<i></i></span>
   </a>
   <nav class="links">
     {links.map((l) => <a href={url(l.href)} aria-current={isHere(l.href) ? 'page' : undefined}>{l.label}</a>)}
