@@ -1,5 +1,7 @@
 ---
+import '../styles/fonts.css';
 import '../styles/global.css';
+import langInit from '../scripts/lang-init.js?raw';
 import Nav from '../components/Nav.astro';
 import { url } from '../utils';
 const {
@@ -53,19 +55,9 @@ const person = {
     <link rel="canonical" href={canonical} />
     <link rel="sitemap" href={url('/sitemap.xml')} />
     {noindex && <meta name="robots" content="noindex" />}
-    {isHome && <script type="application/ld+json" set:html={JSON.stringify(person)} />}
+    {isHome && <script type="application/ld+json" set:html={JSON.stringify(person).replace(/</g, '\\u003c')} />}
     <slot name="head" />
-    {bilingual && (
-      <script is:inline>
-        (function () {
-          var l = null;
-          try { l = localStorage.getItem('lang'); } catch (e) {}
-          if (l !== 'fr' && l !== 'en') l = (navigator.language || 'fr').slice(0, 2) === 'fr' ? 'fr' : 'en';
-          document.documentElement.dataset.lang = l;
-          document.documentElement.lang = l;
-        })();
-      </script>
-    )}
+    {bilingual && <script is:inline set:html={langInit} />}
   </head>
   <body class:list={{ 'has-hero': hero }}>
     {nav && <Nav overlay={hero} bilingual={bilingual} />}

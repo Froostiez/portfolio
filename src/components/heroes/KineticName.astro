@@ -14,9 +14,6 @@ const PHRASES = [
   { lines: ['FERDINAND', 'LACROIX'], fr: 'Mon nom', en: 'My name' },
 ];
 ---
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@900&display=swap" />
 
 <HeroShell name="kinetic" scrim={false}>
   <div class="hud" aria-hidden="true">
@@ -96,7 +93,7 @@ const PHRASES = [
   const COUNT_DESKTOP = 24000;  // particules visées sur ordinateur (10 000 à 30 000)
   const COUNT_MOBILE = 9000;    // particules visées sur petit écran
   const DUST = 420;             // poussière d'ambiance autour du nom (0 pour désactiver)
-  // police (chargée depuis Google Fonts en haut du fichier) ; width = largeur visée de la ligne la plus longue
+  // police (servie par le site, voir src/styles/fonts.css) ; width = largeur visée de la ligne la plus longue
   const FONT = { family: 'Unbounded', weight: 900, width: 0.8, mobileWidth: 0.9, lineGap: 1.06 };
   const font = (px: number) => `${FONT.weight} ${px}px "${FONT.family}", 'Arial Black', 'Helvetica Neue', Arial, sans-serif`;
   const CENTER_Y = 0.47;        // centre vertical du nom (part de la hauteur)
@@ -492,6 +489,8 @@ const PHRASES = [
       }
       raf = requestAnimationFrame(loop);
     };
+    // the browser took the graphics context back: show the plain title instead of a black screen
+    canvas.addEventListener('webglcontextlost', () => { cancelAnimationFrame(raf); raf = -1; root.classList.add('nogl'); });
     const start = () => { if (!raf && started) { last = performance.now(); raf = requestAnimationFrame(loop); } };
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) start(); }).observe(root);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });

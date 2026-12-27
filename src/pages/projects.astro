@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import ReadMore from '../components/ReadMore.astro';
 import Coin from '../components/Coin.astro';
 import { projects } from '../content/projects';
 import { url } from '../utils';
@@ -10,12 +11,6 @@ const badgeEn = { web: 'Web', android: 'Android', pro: 'Pro project', course: 'C
 const isExternal = (l?: string) => !!l && /^https?:/.test(l);
 ---
 <Base title="Projects · Ferdinand Lacroix" description="Projets de Ferdinand Lacroix : Digital Thread Copilot (LLM et graphe de connaissances), Vegamon, Mysteria, RacketLab, FIRE!, Miette et Choipo." image="/og/projects.jpg" imageAlt="Projets de Ferdinand Lacroix" bilingual>
-  <Fragment slot="head">
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Polices des sites des projets, réduites aux lettres des titres (paramètre text) -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@900&family=Saira+Stencil+One&family=Press+Start+2P&family=DM+Sans:wght@700&family=JetBrains+Mono:wght@700&text=MysteriaVEGAMONFIRE!Miette.DigitalThreadCopilot&display=swap" />
-  </Fragment>
   <ProjectsReveal />
   <main class="page">
     <h1>Projects</h1>
@@ -47,8 +42,9 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
             </div>
             <div class="meta">{p.year}</div>
             <h3 class:list={[p.titleStyle && `t-${p.titleStyle}`]}>{p.titleImage ? <img class="title-img" src={url(p.titleImage)} alt={p.title} height="22" /> : p.titleStyle === 'miette' ? <>{p.title}<span class="dot">.</span></> : p.title}</h3>
-            <p data-l="fr">{p.description}</p>
-            <p data-l="en">{p.descriptionEn}</p>
+            <p class="cut" data-l="fr">{p.description}</p>
+            <p class="cut" data-l="en">{p.descriptionEn}</p>
+            <ReadMore />
             <div class="tags">{p.stack.map((s) => <span class="tag">{s}</span>)}</div>
             {p.video && (
               <button class="demo" type="button"
@@ -113,7 +109,7 @@ const isExternal = (l?: string) => !!l && /^https?:/.test(l);
   .top { display: flex; align-items: center; justify-content: space-between; min-height: 176px; margin-bottom: 10px; }
   .logo { width: 72px; height: 72px; object-fit: contain; border-radius: 16px; }
   .placeholder { display: grid; place-items: center; background: var(--bg); border: 1px solid var(--line); font-size: 1.8rem; font-weight: 800; color: var(--accent); }
-  .badge { align-self: flex-start; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+  .badge { align-self: flex-start; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
   .go { margin-top: auto; padding-top: 16px; font-size: .9rem; color: var(--accent); }
   .project .tags { margin-bottom: 0; }
   /* Titres dans la police de chaque projet */

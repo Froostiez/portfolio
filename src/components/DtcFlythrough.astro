@@ -10,6 +10,32 @@ const chapters: [string, string][] = [
   ['Graphe de connaissances', 'Knowledge graph'], ['Copilote', 'Copilot'], ['Évaluation v1', 'Evaluation v1'],
   ['Version 2', 'Version 2'], ['Résultats v2', 'Results v2'], ['À l’échelle', 'At scale'], ['Le fil complet', 'The whole thread'],
 ];
+// Phone: the key message of each chapter, as plain text under the 3D (the panels of the scene are too small to read there).
+// The figures are the ones shown in the scene, see src/scripts/dtc-flythrough.ts.
+const messages: [string, string][] = [
+  ['Un copilote qui répond aux questions sur un projet d’ingénierie, en suivant le fil qui relie ses exigences, son modèle et ses tests. Cas d’étude : une pompe à perfusion médicale.',
+   'A copilot that answers questions about an engineering project by following the thread that links its requirements, model and tests. Case study: a medical infusion pump.'],
+  ['12 exigences de sécurité pour la pompe, relues par deux membres de l’équipe. Deux n’ont pas de test, exprès, pour la démo du copilote.',
+   '12 safety requirements for the pump, checked by two team members. Two have no test, on purpose, for the copilot demo.'],
+  ['L’architecture de la pompe en 14 éléments, écrite en SysML v2, un langage de modélisation. 24 liens disent quel élément satisfait quelle exigence.',
+   'The architecture of the pump in 14 elements, written in SysML v2, a modelling language. 24 links say which element satisfies which requirement.'],
+  ['12 tests, tous réussis sur un modèle de référence. Un cube relie un test à l’exigence qu’il vérifie ; les deux colonnes vides sont les exigences sans test.',
+   '12 tests, all passed on a reference model. A cube links a test to the requirement it verifies; the two empty columns are the requirements without a test.'],
+  ['Tout est réuni dans un graphe de 50 artefacts. L’IA ne le lit jamais directement : elle ne peut qu’appeler des outils.',
+   'Everything is held in one graph of 50 artifacts. The AI never reads it directly: it can only call tools.'],
+  ['On pose sa question dans un chat. Des outils déterministes cherchent la réponse, un garde-fou bloque les identifiants inventés, et rien n’est écrit sans confirmation.',
+   'You ask your question in a chat. Deterministic tools find the answer, a guardrail blocks made-up identifiers, and nothing is written without confirmation.'],
+  ['20 questions, 180 exécutions. Le copilote n’invente aucun identifiant, contre 81,2 % pour le même modèle seul. Mais sa précision, 0,768, reste sous le seuil de 0,90 : hypothèse rejetée.',
+   '20 questions, 180 runs. The copilot makes up no identifier, against 81.2 % for the same model alone. But its precision, 0.768, stays under the 0.90 threshold: hypothesis rejected.'],
+  ['Un seul agent, 11 outils, et il choisit lui-même lesquels enchaîner. La v1 ne faisait qu’un appel par réponse.',
+   'One agent, 11 tools, and it picks which ones to chain by itself. Version 1 made a single call per answer.'],
+  ['Mêmes 20 questions : la précision passe de 0,768 à 0,976 et les 4 seuils sont atteints. Le prix : 48 s par question au lieu de 30. La limite : un rappel de 0,833 sur 10 questions neuves.',
+   'Same 20 questions: precision goes from 0.768 to 0.976 and all 4 thresholds are met. The price: 48 s per question instead of 30. The limit: a recall of 0.833 on 10 new questions.'],
+  ['Le fil grandit : 60 exigences, 57 tests, 282 liens. Le copilote lit 5 fois moins de texte par appel et n’invente aucun identifiant.',
+   'The thread grows: 60 requirements, 57 tests, 282 links. The copilot reads 5 times less text per call and makes up no identifier.'],
+  ['Un projet à trois : Ferdinand Lacroix, Elio Bonnenfant et Séléné Colle Conte. UC3M, 4 sprints Scrum, 63 issues.',
+   'A project by three: Ferdinand Lacroix, Elio Bonnenfant and Séléné Colle Conte. UC3M, 4 Scrum sprints, 63 issues.'],
+];
 ---
 <main class="fly" data-base={url('/').replace(/\/$/, '')}>
   <h1 class="sr">Digital Thread Copilot</h1>
@@ -22,6 +48,15 @@ const chapters: [string, string][] = [
     <span class="fly-name">Digital Thread Copilot<span class="caret">_</span></span>
     <span class="fly-kind"><span data-l="fr">survol 3D</span><span data-l="en">3D flythrough</span></span>
   </header>
+
+  <div class="fly-read" aria-live="polite">
+    {messages.map(([fr, en], i) => (
+      <div data-read={i} hidden={i !== 0}>
+        <h2><span data-l="fr">{chapters[i][0]}</span><span data-l="en">{chapters[i][1]}</span></h2>
+        <p data-l="fr">{fr}</p><p data-l="en">{en}</p>
+      </div>
+    ))}
+  </div>
 
   <nav class="fly-index" aria-label="Chapitres / Chapters">
     <ol>
@@ -48,7 +83,7 @@ const chapters: [string, string][] = [
   <noscript><p class="fly-fail" style="display:block"><a href={docs}>Digital Thread Copilot : documentation</a></p></noscript>
 
   <div class="fly-load" aria-hidden="true"><i></i></div>
-  <button class="fly-lang" type="button" aria-label="Changer de langue / Switch language"><span data-v="fr">FR</span> / <span data-v="en">EN</span></button>
+  <button class="fly-lang" type="button" aria-label="FR / EN, changer de langue / switch language"><span data-v="fr">FR</span> / <span data-v="en">EN</span></button>
   <a class="fly-close" href={url('/projects/')} aria-label="Retour aux projets / Back to projects">×</a>
   <div class="fly-progress" aria-hidden="true"><i></i></div>
 </main>
@@ -69,12 +104,15 @@ const chapters: [string, string][] = [
   const player = document.querySelector<HTMLDialogElement>('dialog.fly-player')!;
   const video = player.querySelector('video')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reads = [...fly3d.querySelectorAll<HTMLElement>('[data-read]')];
+  let read = 0;
   let fly: Fly | null = null;
   const lang = (): Lang => (root.dataset.lang === 'en' ? 'en' : 'fr');
 
   function onProgress(p: number, ch: number) {
     bar.style.transform = `scaleX(${p})`;
     items.forEach((b, i) => { b.classList.toggle('on', i === ch); if (i === ch) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+    if (ch !== read) { read = ch; reads.forEach((r, i) => { r.hidden = i !== ch; }); }
     fly3d.classList.toggle('at-end', p > 0.97);
     fly3d.classList.toggle('moved', p > 0.02);
   }
@@ -162,12 +200,13 @@ const chapters: [string, string][] = [
   }
   .fly-gl :global(.fly-note.l) { text-align: right; }
   .fly-gl :global(.fly-note b) { font: 650 .95rem/1.25 'Segoe UI', Inter, system-ui, sans-serif; color: #fff; letter-spacing: -0.005em; }
-  .fly-gl :global(.fly-note small) { font: 500 .74rem/1.3 'JetBrains Mono', ui-monospace, Consolas, monospace; color: #b9bee6; }
+  .fly-gl :global(.fly-note small) { font: 500 .75rem/1.3 'JetBrains Mono', ui-monospace, Consolas, monospace; color: #b9bee6; }
   @media (max-width: 760px) {
     .fly-gl :global(.fly-note) { padding: 5px 8px 6px; max-width: 44vw; }
     .fly-gl :global(.fly-note b) { font-size: .78rem; }
     .fly-gl :global(.fly-note small) { display: none; }
   }
+  .fly-read { display: none; }
   .fly-top {
     position: absolute; left: 22px; top: 18px; display: flex; align-items: center; gap: 12px; pointer-events: none;
     font: 700 .95rem 'JetBrains Mono', ui-monospace, Consolas, monospace; letter-spacing: -0.02em;
@@ -176,14 +215,14 @@ const chapters: [string, string][] = [
   .fly-name { background: linear-gradient(90deg, var(--teal), var(--indigo) 55%, var(--orange)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .caret { color: var(--orange); -webkit-text-fill-color: var(--orange); animation: blink 1.1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
-  .fly-kind { font: 600 .68rem ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: rgba(238,240,255,.55); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 3px 10px; }
+  .fly-kind { font: 600 .75rem ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: rgba(238,240,255,.55); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; padding: 3px 10px; }
   .fly-index { position: absolute; left: 22px; bottom: 34px; padding: 10px 14px 10px 0; border-radius: 12px; background: linear-gradient(90deg, rgba(7,8,24,.7), rgba(7,8,24,0)); }
   .fly-index ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   .fly-index button {
     display: flex; align-items: baseline; gap: 10px; padding: 5px 10px 5px 0; background: none; border: 0; cursor: pointer;
     color: rgba(238,240,255,.42); font: 500 .8rem system-ui, sans-serif; text-align: left; transition: color .25s ease, transform .25s ease;
   }
-  .fly-index button b { font: 700 .66rem 'JetBrains Mono', ui-monospace, monospace; color: rgba(238,240,255,.3); transition: color .25s ease; }
+  .fly-index button b { font: 700 .75rem 'JetBrains Mono', ui-monospace, monospace; color: rgba(238,240,255,.3); transition: color .25s ease; }
   .fly-index button::before { content: ''; width: 14px; height: 1px; align-self: center; background: currentColor; opacity: .5; transition: width .3s ease; }
   .fly-index button:hover { color: #fff; }
   .fly-index button.on { color: #fff; transform: translateX(4px); }
@@ -191,7 +230,7 @@ const chapters: [string, string][] = [
   .fly-index button.on::before { width: 28px; opacity: 1; background: var(--orange); }
   .fly-hint {
     position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); margin: 0; pointer-events: none;
-    font: 600 .7rem ui-monospace, monospace; letter-spacing: .16em; text-transform: uppercase; color: rgba(238,240,255,.65);
+    font: 600 .75rem ui-monospace, monospace; letter-spacing: .16em; text-transform: uppercase; color: rgba(238,240,255,.65);
     padding: 8px 16px; border-radius: 999px; background: rgba(7,8,24,.55); border: 1px solid rgba(255,255,255,.12); backdrop-filter: blur(6px);
     transition: opacity .6s ease; animation: nudge 2.4s ease-in-out infinite;
   }
@@ -232,15 +271,37 @@ const chapters: [string, string][] = [
   .fly.loading .fly-load { opacity: 1; }
   @keyframes load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
   @media (prefers-reduced-motion: reduce) { .caret, .fly-hint { animation: none; } }
-  @media (max-width: 760px) {
-    .fly-index { top: auto; bottom: 14px; left: 0; right: 0; transform: none; }
-    .fly-index ol { display: flex; justify-content: center; gap: 6px; }
-    .fly-index button { padding: 8px 2px; }
+  @media (max-width: 760px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    /* the 3D on top, the message to read under it */
+    .fly { --read: min(262px, 48svh); }
+    .fly-gl { bottom: var(--read); height: auto; }
+    .fly-gl :global(.fly-notes) { display: none; }
+    .fly-read {
+      display: block; position: absolute; left: 0; right: 0; bottom: 0; height: var(--read); padding: 18px 20px 0;
+      background: #0b0d22; border-top: 1px solid rgba(255,255,255,.14);
+    }
+    .fly-read h2 { margin: 0 0 6px; font: 750 1.15rem/1.3 system-ui, sans-serif; letter-spacing: -0.01em; }
+    .fly-read p { margin: 0; font-size: .98rem; line-height: 1.5; color: rgba(238,240,255,.84); }
+    .fly.failed .fly-read { display: none; }
+    .fly-index { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); left: 0; right: 0; padding: 0 12px; transform: none; background: none; }
+    .fly-index ol { display: flex; gap: 0; }
+    .fly-index li { flex: 1; }
+    .fly-index button { width: 100%; justify-content: center; padding: 12px 0; }
+    .fly-index button.on { transform: none; }
     .fly-index button span, .fly-index button::before { display: none; }
-    .fly-index button b { font-size: .72rem; }
+    .fly-index button b { font-size: .8rem; color: rgba(238,240,255,.62); }
     .fly-top .fly-kind, .fly-top .fly-name { display: none; }
     .fly-top { left: 16px; top: 16px; font-size: .85rem; }
-    .fly-hint { bottom: 64px; white-space: nowrap; }
-    .fly-end { bottom: 64px; }
+    .fly-hint { bottom: calc(var(--read) + 14px); white-space: nowrap; }
+    .fly-end { bottom: calc(var(--read) + 16px); }
+  }
+  /* phone held sideways: the message beside the 3D */
+  @media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+    .fly { --side: 44%; }
+    .fly-gl { bottom: 0; right: var(--side); width: auto; }
+    .fly-read { left: auto; top: 0; width: var(--side); height: auto; padding: 66px 20px 0; border-top: 0; border-left: 1px solid rgba(255,255,255,.14); }
+    .fly-read p { font-size: .94rem; line-height: 1.45; }
+    .fly-index { left: auto; width: var(--side); }
+    .fly-hint, .fly-end { left: 28%; bottom: 16px; max-width: 52vw; }
   }
 </style>

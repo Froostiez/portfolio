@@ -1,5 +1,6 @@
 ---
 import { existsSync } from 'node:fs';
+import ReadMore from '../../components/ReadMore.astro';
 import Base from '../../layouts/Base.astro';
 import LabCylinder from '../../components/LabCylinder.astro';
 import { experiments, categories, type Experiment, type CategoryId } from '../../content/experiments';
@@ -33,7 +34,10 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
     <p class="lead" data-l="en">A bit of a catch-all: ideas, assets and tests that don’t have a project (yet).</p>
 
     <!-- Barre de tri et de filtres (JS côté client, état dans l'URL) -->
-    <div class="controls">
+    <button type="button" class="fold" aria-expanded="false" aria-controls="lab-controls">
+      <span data-l="fr">Filtrer et trier</span><span data-l="en">Filter and sort</span><span class="on" hidden></span><span class="chev" aria-hidden="true"></span>
+    </button>
+    <div class="controls" id="lab-controls">
       <div class="ctrl-row">
         <span class="ctrl-label" id="lbl-sort"><span data-l="fr">Trier</span><span data-l="en">Sort</span></span>
         <div class="seg" role="group" aria-labelledby="lbl-sort">
@@ -82,8 +86,9 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
                 </span>
               </div>
               <h3><span data-l="fr">{e.title}</span><span data-l="en">{e.titleEn}</span></h3>
-              <p data-l="fr">{e.description}</p>
-              <p data-l="en">{e.descriptionEn}</p>
+              <p class="cut" data-l="fr">{e.description}</p>
+              <p class="cut" data-l="en">{e.descriptionEn}</p>
+              <ReadMore />
               <div class="tags">{e.tags.map((t) => tagEn[t] ? <span class="tag"><span data-l="fr">{t}</span><span data-l="en">{tagEn[t]}</span></span> : <span class="tag">{t}</span>)}</div>
             </a>
           );
@@ -113,8 +118,9 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
                       </span>
                     </div>
                     <h3><span data-l="fr">{e.title}</span><span data-l="en">{e.titleEn}</span></h3>
-                    <p data-l="fr">{e.description}</p>
-                    <p data-l="en">{e.descriptionEn}</p>
+                    <p class="cut" data-l="fr">{e.description}</p>
+                    <p class="cut" data-l="en">{e.descriptionEn}</p>
+                    <ReadMore />
                     <div class="tags">{e.tags.map((t) => tagEn[t] ? <span class="tag"><span data-l="fr">{t}</span><span data-l="en">{tagEn[t]}</span></span> : <span class="tag">{t}</span>)}</div>
                   </a>
                 );
@@ -150,6 +156,9 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
   const items = [...grid.querySelectorAll<HTMLElement>('[data-item]')];
   const status = document.querySelector<HTMLElement>('.status')!;
   const emptyMsg = document.querySelector<HTMLElement>('.empty-msg')!;
+  const fold = document.querySelector<HTMLButtonElement>('.fold')!;
+  const foldOn = fold.querySelector<HTMLElement>('.on')!;
+  fold.addEventListener('click', () => fold.setAttribute('aria-expanded', String(fold.getAttribute('aria-expanded') !== 'true')));
 
   // État lu depuis l'URL (?sort=…&cat=…&stars=…)
   const qs = new URLSearchParams(location.search);
@@ -301,6 +310,10 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
     }
 
     emptyMsg.hidden = shown > 0;
+    // the folded button says when something is filtered
+    const on = Number(state.cat !== 'all') + Number(state.stars > 1);
+    foldOn.hidden = !on;
+    foldOn.textContent = String(on);
     status.textContent = lang() === 'en' ? `${shown} experiment${shown > 1 ? 's' : ''}` : `${shown} expérience${shown > 1 ? 's' : ''}`;
 
     // 5) boutons + URL
@@ -330,7 +343,7 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
   /* Barre de contrôles */
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; margin: -16px 0 12px; }
   .ctrl-row { display: flex; align-items: center; gap: 10px; }
-  .ctrl-label { font: 500 .68rem/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .ctrl-label { font: 500 .75rem/1 ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
   .seg { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-2); }
   .seg button, .chip {
     font: inherit; font-size: .85rem; line-height: 1.3; color: var(--muted); background: transparent; border: 0; cursor: pointer;
@@ -342,10 +355,10 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
   .chips { display: flex; flex-wrap: wrap; gap: 8px; flex-basis: 100%; }
   .chip { --c: var(--accent); display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--bg-2); }
   .chip .dot, .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); flex: none; }
-  .chip .n { font: .7rem ui-monospace, Menlo, Consolas, monospace; opacity: .55; }
+  .chip .n { font: .75rem ui-monospace, Menlo, Consolas, monospace; opacity: .85; }
   .chip[aria-pressed='true'] { color: var(--text); border-color: color-mix(in srgb, var(--c) 70%, transparent); background: color-mix(in srgb, var(--c) 14%, var(--bg-2)); }
   .seg button:focus-visible, .chip:focus-visible, .arrow:focus-visible, .dots :global(.dot-btn:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .status { font: .7rem ui-monospace, Menlo, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 18px; opacity: .7; }
+  .status { font: .75rem ui-monospace, Menlo, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 18px; min-height: 1lh; }
   .empty-msg { color: var(--muted); text-align: center; padding: 40px 0; }
 
   /* Cartes : cadre et halo couleur de la catégorie */
@@ -377,11 +390,11 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
   .thumb.empty span { filter: drop-shadow(0 4px 18px rgba(0,0,0,.4)); }
   .badge {
     position: absolute; left: 10px; top: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 7px;
-    padding: 4px 10px; border-radius: 999px; font: 500 .64rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .1em; text-transform: uppercase;
+    padding: 4px 10px; border-radius: 999px; font: 500 .75rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .1em; text-transform: uppercase;
     color: #fff; background: rgba(15,14,20,.62); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
     backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
-  .series { position: absolute; right: 10px; top: 10px; z-index: 1; padding: 4px 9px; border-radius: 999px; font: .64rem/1.2 ui-monospace, Menlo, Consolas, monospace; color: #fff; background: rgba(15,14,20,.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .series { position: absolute; right: 10px; top: 10px; z-index: 1; padding: 4px 9px; border-radius: 999px; font: .75rem/1.2 ui-monospace, Menlo, Consolas, monospace; color: #fff; background: rgba(15,14,20,.62); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
   .stars { color: #ffd29a; font-size: .95rem; letter-spacing: 2px; line-height: 1; text-shadow: 0 0 10px rgba(255,210,154,.35); }
   .stars i { font-style: normal; color: rgba(255,255,255,.14); text-shadow: none; }
@@ -405,7 +418,7 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
   .dots :global(.dot-btn) { width: 26px; height: 26px; padding: 0; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; border-radius: 999px; }
   .dots :global(.dot-btn)::before { content: ''; width: 7px; height: 7px; border-radius: 999px; background: rgba(255,255,255,.25); transition: width .3s ease, background-color .3s ease; }
   .dots :global(.dot-btn[aria-current='true'])::before { width: 20px; background: var(--c); box-shadow: 0 0 8px var(--c); }
-  .hint { font: .64rem ui-monospace, Menlo, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); opacity: .6; }
+  .hint { font: .75rem ui-monospace, Menlo, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
   .arrow {
     width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg); color: var(--text);
     font-size: 1.3rem; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0 0 3px; transition: border-color .2s ease, opacity .2s ease;
@@ -414,11 +427,22 @@ const starsEn = (n: number) => `${n} star${n > 1 ? 's' : ''} out of 3`;
   .arrow:disabled { opacity: .3; cursor: default; }
   .single-slide .nav-row { display: none; }
 
+  .fold { display: none; }
   @media (max-width: 640px) {
-    .controls { margin-top: -24px; gap: 10px; }
+    .controls { margin-top: 0; gap: 10px; }
+    .xp .read-more { margin-left: 10px; }
+    .fold {
+      display: flex; align-items: center; gap: 10px; min-height: 44px; margin: -12px 0 18px; padding: 0 18px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--line); background: var(--bg-2); color: var(--text); font: inherit; font-size: .9rem; font-weight: 600;
+    }
+    .fold .on { min-width: 22px; padding: 2px 7px; border-radius: 999px; background: var(--accent); color: #15121f; font-size: .8rem; text-align: center; }
+    .fold .on[hidden] { display: none; }
+    .fold .chev { width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+    .fold[aria-expanded='true'] .chev { transform: translateY(2px) rotate(225deg); }
+    .fold[aria-expanded='false'] + .controls { display: none; }
     .ctrl-label { width: 3.4rem; }
     .seg button { padding: 6px 11px; font-size: .8rem; }
-    .chips { flex-wrap: nowrap; overflow-x: auto; flex-basis: calc(100% + 48px); margin: 4px -24px 0; padding: 2px 24px 4px; scrollbar-width: none;
+    .chips { flex-wrap: nowrap; overflow-x: auto; flex-basis: calc(100% + 36px); margin: 4px -18px 0; padding: 2px 18px 4px; scrollbar-width: none;
       -webkit-mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, transparent, #000 20px, #000 calc(100% - 28px), transparent); }
     .chips::-webkit-scrollbar { display: none; }
     .chip { flex: none; }

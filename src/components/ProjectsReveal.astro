@@ -14,9 +14,6 @@
 import { projects } from '../content/projects';
 const count = String(projects.length).padStart(2, '0');
 ---
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&display=swap" />
 
 <section class="pr" aria-labelledby="pr-title">
   <div class="pr-stage">
@@ -52,6 +49,9 @@ const count = String(projects.length).padStart(2, '0');
         </h2>
       </div>
     </div>
+
+    <!-- toujours là : la première carte en un seul geste -->
+    <button type="button" class="pr-skip pr-all" data-i="0"><span data-l="fr">Voir les projets</span><span data-l="en">See the projects</span> ↓</button>
   </div>
 </section>
 
@@ -71,13 +71,20 @@ const count = String(projects.length).padStart(2, '0');
   const tick = () => { clock.textContent = fmt.format(new Date()); };
   tick(); setInterval(tick, 20000);
 
+  let openCard = (_card: HTMLElement) => {}; // set below, when the cards open on scroll
+
   /* ---------- liste des projets → carte correspondante ---------- */
-  root.querySelectorAll<HTMLButtonElement>('.pr-list button').forEach((b) =>
+  root.querySelectorAll<HTMLButtonElement>('button[data-i]').forEach((b) =>
     b.addEventListener('click', () => {
       const cards = document.querySelectorAll<HTMLElement>('.grid > .project');
       const c = cards[Number(b.dataset.i)];
       if (!c) return;
-      c.scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth', block: b.closest('.pr-all') ? 'start' : 'center' });
+      openCard(c); // on a short screen, a closed card would stay out of the observed area
+      // a card that is not open yet is shifted down: aim at the place where it will settle
+      const box = c.getBoundingClientRect(), shift = new DOMMatrix(getComputedStyle(c).transform).m42;
+      const top = box.top - shift + scrollY;
+      const above = b.closest('.pr-all') ? 92 : Math.max(92, (innerHeight - box.height) / 2); // 92 px: clear of the menu
+      scrollTo({ top: top - above, behavior: reduce.matches ? 'instant' : 'smooth' });
     })
   );
 
@@ -126,7 +133,7 @@ const count = String(projects.length).padStart(2, '0');
     if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; layout(); }); }
   };
   addEventListener('scroll', onScroll, { passive: true });
-  addEventListener('resize', () => { layout(); sizeGL(); });
+  addEventListener('resize', () => { layout(); sizeGL(); draw(performance.now()); }); // a resize clears the canvas
   reduce.addEventListener('change', () => { root.classList.toggle('pr-still', reduce.matches); layout(); draw(performance.now()); });
   root.classList.toggle('pr-still', reduce.matches);
   layout();
@@ -190,9 +197,12 @@ const count = String(projects.length).padStart(2, '0');
   }
   if (!prog) root.classList.add('pr-nogl');
 
+  // Lowered step by step when the device cannot keep up. A step that does not help is undone for good
+  // (30 Hz screen, battery saver), and sharpness comes back after a passing slowdown, twice at most.
+  let quality = 1, slowMs = 0, settled = false, warm = 2, smooth = 0, raises = 0;
   function sizeGL() {
     if (!gl || !prog) return;
-    const dpr = Math.min(devicePixelRatio || 1, stage.clientWidth < 700 ? 1.25 : 1.5);
+    const dpr = Math.min(devicePixelRatio || 1, stage.clientWidth < 700 ? 1.25 : 1.5) * quality;
     const w = Math.round(stage.clientWidth * dpr), h = Math.round(innerHeight * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
   }
@@ -208,11 +218,36 @@ const count = String(projects.length).padStart(2, '0');
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   sizeGL();
-  let visible = false, raf = 0;
-  const loop = (now: number) => { raf = 0; draw(now); if (visible && !reduce.matches) raf = requestAnimationFrame(loop); };
+  let visible = false, behind = false, raf = 0, slow = 0, frames = 0, prev = 0, total = 0;
+  const loop = (now: number) => {
+    raf = 0;
+    // dimmed behind the cards: 30 frames per second are enough
+    if (!behind || now - last > 30) draw(now);
+    // more than 24 ms per frame, most of the time: draw fewer pixels
+    const ms = now - prev; prev = now;
+    if (ms > 24 && ms < 200) slow++;
+    if (ms < 200) total += ms;
+    if (++frames >= 40 && !settled) {
+      const mean = total / frames;
+      const step = (by: number) => { quality += by; smooth = 0; sizeGL(); draw(now); };
+      if (warm > 0) warm--; // the page is still loading
+      else if (slowMs && mean > slowMs * .85) { settled = true; step(.25); }
+      else if (slow > 20 && quality > .5) { slowMs = mean; step(-.25); }
+      else {
+        slowMs = 0;
+        smooth = slow < 3 ? smooth + 1 : 0;
+        if (quality < 1 && smooth >= 8 && raises < 2) { raises++; step(.25); }
+      }
+    }
+    if (frames >= 40) frames = slow = total = 0;
+    if (visible && !reduce.matches) raf = requestAnimationFrame(loop);
+  };
+  // the browser took the graphics context back: show the CSS gradient instead of a black screen
+  canvas.addEventListener('webglcontextlost', () => { prog = null; visible = false; cancelAnimationFrame(raf); raf = 0; root.classList.add('pr-nogl'); });
   new IntersectionObserver(([en]) => {
-    visible = en.isIntersecting || en.boundingClientRect.bottom < 0; // aussi en fond, sous les cartes
-    if (visible && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); }
+    behind = !en.isIntersecting && en.boundingClientRect.bottom < 0;
+    visible = !!prog && (en.isIntersecting || behind); // aussi en fond, sous les cartes
+    if (visible && !raf) { last = prev = performance.now(); raf = requestAnimationFrame(loop); }
   }).observe(root);
   draw(performance.now());
 
@@ -223,15 +258,18 @@ const count = String(projects.length).padStart(2, '0');
     const io = new IntersectionObserver((entries) => {
       entries.forEach((en) => {
         if (!en.isIntersecting) return; // seuil 0 et marge en bas : la carte s'ouvre juste avant d'entrer dans la vue
-        const c = en.target as HTMLElement;
-        io.unobserve(c);
-        // décalage selon la colonne, pour une vague de gauche à droite
-        const cols = getComputedStyle(c.parentElement!).gridTemplateColumns.split(' ').length || 1;
-        c.style.setProperty('--pr-d', `${(cards.indexOf(c) % cols) * 60}ms`);
-        c.classList.add('pr-in');
-        setTimeout(() => { c.classList.add('pr-done'); c.style.removeProperty('--pr-d'); }, 1000);
+        openCard(en.target as HTMLElement);
       });
     }, { rootMargin: '0px 0px 15% 0px', threshold: 0 });
+    openCard = (c) => {
+      if (c.classList.contains('pr-in')) return;
+      io.unobserve(c);
+      // décalage selon la colonne, pour une vague de gauche à droite
+      const cols = getComputedStyle(c.parentElement!).gridTemplateColumns.split(' ').length || 1;
+      c.style.setProperty('--pr-d', `${(cards.indexOf(c) % cols) * 60}ms`);
+      c.classList.add('pr-in');
+      setTimeout(() => { c.classList.add('pr-done'); c.style.removeProperty('--pr-d'); }, 1000);
+    };
     cards.forEach((c) => io.observe(c));
   }
 </script>
@@ -253,7 +291,7 @@ const count = String(projects.length).padStart(2, '0');
   .pr-w1 { right: calc(50% + var(--push, 2px) + 1.2vw); top: 20%; }
   .pr-w2 { left: calc(50% + var(--push, 2px) + 1.2vw); top: 41%; }
   .pr-w3 { right: calc(50% + var(--push, 2px) + 1.2vw); top: 60%; }
-  .pr-m { position: absolute; font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .pr-m { position: absolute; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
   .pr-m1 { left: calc(50% + var(--push, 2px) + 1.6vw); top: 30%; }
   .pr-m2 { left: calc(50% + var(--push, 2px) + 1.6vw); top: 72%; }
   .pr-m3 { right: 3.5vw; top: 14%; }
@@ -286,12 +324,20 @@ const count = String(projects.length).padStart(2, '0');
   .pr-list { position: absolute; left: 3.5vw; bottom: 12%; transform: translateY(calc(var(--drift, 0px) * -1)); }
   .pr-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
   .pr-list button {
-    font: inherit; font-size: .74rem; color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .06);
+    font: inherit; font-size: .75rem; color: rgba(255, 255, 255, .7); background: rgba(255, 255, 255, .06);
     border: 1px solid rgba(255, 255, 255, .12); border-radius: 4px; padding: 2px 8px; cursor: pointer; text-align: left;
     transition: color .2s ease, background .2s ease, border-color .2s ease;
   }
   .pr-list button:hover, .pr-list button:focus-visible { color: #fff; background: rgba(201, 184, 255, .2); border-color: var(--accent); }
   .pr-all button { margin-top: 6px; color: var(--accent); }
+
+  .pr-skip {
+    position: absolute; right: 3.5vw; bottom: 4%; min-height: 44px; padding: 0 20px; border-radius: 999px; cursor: pointer;
+    font-family: inherit; font-size: .95rem; font-weight: 600; color: #15121f; background: var(--accent); border: 0;
+    opacity: calc(1 - var(--leave, 0)); transition: background .2s ease;
+  }
+  .pr-skip:hover { background: #fff; }
+  .pr-gone .pr-skip { visibility: hidden; }
 
   /* téléphone : fenêtre plus large, mots plus serrés, liste masquée (le titre suffit) */
   @media (max-width: 700px) {
@@ -306,7 +352,8 @@ const count = String(projects.length).padStart(2, '0');
     .pr-window { clip-path: inset(12% calc(50% - 2px) 10% calc(50% - 2px)); }
     .pr-intro { left: 6vw; right: 6vw; top: 18%; max-width: none; }
     .pr-list { display: none; }
-    .pr-title { bottom: 16%; font-size: clamp(2.4rem, 12vw, 3.6rem); }
+    .pr-skip { right: auto; left: 50%; bottom: 9%; transform: translateX(-50%); white-space: nowrap; }
+    .pr-title { bottom: 18%; font-size: clamp(2.4rem, 12vw, 3.6rem); }
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -17,7 +17,7 @@ const links = [
     {links.map((l) => <a href={url(l.href)} aria-current={isHere(l.href) ? 'page' : undefined}>{l.label}</a>)}
   </nav>
   {bilingual && (
-    <button class="lang" type="button" aria-label="Changer de langue / Switch language">
+    <button class="lang" type="button" aria-label="FR/EN, changer de langue / switch language">
       <span data-v="fr">FR</span><span class="sep">/</span><span data-v="en">EN</span>
     </button>
   )}
@@ -58,6 +58,8 @@ const links = [
     const set = (open: boolean) => {
       burger.setAttribute('aria-expanded', String(open));
       document.documentElement.classList.toggle('menu-open', open);
+      // keyboard and screen readers stay in the menu while it covers the page
+      document.querySelectorAll<HTMLElement>('body > :not(header, script, dialog)').forEach((el) => { el.inert = open; });
       if (open) { sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add('on')); }
       else { sheet.classList.remove('on'); setTimeout(() => { if (!sheet.classList.contains('on')) sheet.hidden = true; }, 250); }
     };
@@ -88,6 +90,9 @@ const links = [
     background: none; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px;
     color: rgba(255,255,255,.5); font: inherit; font-size: .8rem; font-weight: 600; letter-spacing: .04em; cursor: pointer;
   }
+  /* over a photo: enough contrast to be read */
+  .nav.overlay .lang { color: rgba(255,255,255,.88); background: rgba(10,8,20,.38); border-color: rgba(255,255,255,.3); }
+  .nav.overlay .logo, .nav.overlay .links a { text-shadow: 0 1px 10px rgba(10,8,20,.55); }
   .lang:hover { border-color: rgba(255,255,255,.35); }
   .lang .sep { margin: 0 4px; opacity: .5; }
   :global(html:not([data-lang="en"])) .lang [data-v="fr"],

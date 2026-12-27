@@ -8,7 +8,7 @@
   --line: rgba(255, 255, 255, 0.12);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0;
   background: var(--bg);
@@ -47,6 +47,16 @@ a.card:hover { transform: translateY(-3px); border-color: var(--accent); }
 /* Boutons magnétiques (src/scripts/magnetic.ts) : le texte est enveloppé dans .mag-label */
 .mag-label { display: inline-flex; align-items: center; gap: inherit; pointer-events: none; }
 .magnetic-on [data-magnetic], .magnetic-on [data-magnetic] .mag-label { will-change: transform; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* Long card texts on phones: a few lines, then "read more" (components/ReadMore.astro) */
+.read-more { display: none; }
+@media (max-width: 640px) and (scripting: enabled) {
+  .cut:not(.open) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+  .card p.cut:has(~ .read-more:not([hidden])) { margin-bottom: 0; }
+  .read-more { display: block; min-height: 40px; margin: 0 0 6px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: .9rem; font-weight: 600; text-align: left; align-self: flex-start; cursor: pointer; }
+  .read-more[hidden] { display: none; }
+  .read-more[aria-expanded='true'] .more, .read-more[aria-expanded='false'] .less { display: none; }
+}
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* Téléphone : marges et espacements resserrés */
