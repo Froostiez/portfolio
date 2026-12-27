@@ -6,10 +6,20 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "test": "playwright test"
   },
   "dependencies": {
     "astro": "^7.3.8",
     "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "css-select": "^7.0.0",
+    "domutils": "^4.1.2"
   }
 }

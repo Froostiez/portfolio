@@ -335,7 +335,7 @@
 
   .view-row { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
   /* mêmes styles que la barre de tri du lab */
-  .view-row .ctrl-label { font: .68rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .view-row .ctrl-label { font: .75rem/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
   .view-row .seg { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-2); }
   .view-row .seg button { font: inherit; font-size: .85rem; line-height: 1.3; color: var(--muted); background: transparent; border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer; transition: color .2s ease, background-color .2s ease, box-shadow .2s ease; }
   .view-row .seg button:hover { color: var(--text); }
@@ -400,7 +400,7 @@
   .cyl-ring :global(.cyl-cap-l b) { font-size: .98rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.2; }
   .cyl-ring :global(.cyl-cap-l small) { font-size: .78rem; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .cyl-ring :global(.cyl-cap-r) { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; flex: none; text-align: right; }
-  .cyl-ring :global(.cyl-cap-r em) { font: .62rem/1.2 var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--c); }
+  .cyl-ring :global(.cyl-cap-r em) { font: .75rem/1.2 var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--c); }
   .cyl-ring :global(.cyl-cap .st) { color: #ffd29a; font-size: .8rem; letter-spacing: 2px; line-height: 1; }
   .cyl-ring :global(.cyl-cap .st i) { font-style: normal; color: rgba(255,255,255,.16); }
 
@@ -415,7 +415,7 @@
   /* barre du bas : flèches, numéro, titre, progression */
   .cyl-hud { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 2px; padding: 0 24px; }
   .cyl-info { display: grid; justify-items: center; gap: 6px; min-width: min(20ch, 52vw); }
-  .cyl-count { font: .68rem/1 var(--mono); letter-spacing: .18em; color: var(--muted); }
+  .cyl-count { font: .75rem/1 var(--mono); letter-spacing: .18em; color: var(--muted); }
   .cyl-title { font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; text-align: center; line-height: 1.25; }
   .cyl-bar { width: 120px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.1); overflow: hidden; }
   .cyl-bar i { display: block; height: 100%; width: 0; background: var(--gc); box-shadow: 0 0 10px var(--gc); transition: width .45s cubic-bezier(.2,.8,.2,1); }
@@ -429,13 +429,13 @@
   .cyl-arrow:hover { border-color: var(--gc); box-shadow: 0 0 18px -6px var(--gc); }
   .cyl-arrow:active { transform: scale(.94); }
   .cyl-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .cyl-hint { text-align: center; margin: 14px 0 0; font: .64rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); opacity: .55; }
+  .cyl-hint { text-align: center; margin: 14px 0 0; font: .75rem var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); opacity: .55; }
 
   @media (max-width: 640px) {
     .cyl-scene { height: calc(var(--h, 190px) * 2.1 + 40px); }
     .cyl-ring { top: 42%; }
     .cyl-ring :global(.cyl-cap-l b) { font-size: .9rem; }
-    .cyl-ring :global(.cyl-cap-l small) { font-size: .72rem; }
+    .cyl-ring :global(.cyl-cap-l small) { font-size: .75rem; }
     .cyl-hud { gap: 14px; }
   }
   @media (prefers-reduced-motion: reduce) {

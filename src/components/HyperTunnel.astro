@@ -27,6 +27,10 @@ const list = photos.map((p, i) => ({
     <span class="t-brand">Ferdinand Lacroix <i>·</i> <span data-l="fr">Photo</span><span data-l="en">Photo</span></span>
   </div>
   <button class="t-close" type="button" aria-label="Fermer / Close">×</button>
+  <p class="t-fail" role="alert">
+    <span data-l="fr">Le tunnel a besoin de la 3D (WebGL), indisponible sur ce navigateur. Les photos restent visibles dans la galerie.</span>
+    <span data-l="en">The tunnel needs 3D (WebGL), which this browser does not provide. The photos are still in the gallery.</span>
+  </p>
   <div class="t-hud" aria-hidden="true">
     <span class="t-cap"></span>
     <span class="t-speed"><b class="t-bar"><i></i></b><span class="t-c">0.00 c</span></span>
@@ -436,14 +440,14 @@ const list = photos.map((p, i) => ({
 
   openBtn.addEventListener('click', async () => {
     dlg.showModal();
-    dlg.classList.remove('ready'); dlg.classList.add('loading');
+    dlg.classList.remove('ready', 'failed'); dlg.classList.add('loading');
     document.documentElement.style.overflow = 'hidden';
     try {
       api ??= await build();
       if (!dlg.open) return;
       dlg.classList.remove('loading'); void dlg.offsetWidth; dlg.classList.add('ready');
       api.start();
-    } catch { dlg.close(); }
+    } catch { dlg.classList.remove('loading'); dlg.classList.add('failed'); }
   });
   dlg.querySelector('.t-close')!.addEventListener('click', () => dlg.close());
   dlg.addEventListener('close', () => { api?.stop(); document.documentElement.style.overflow = ''; });
@@ -461,6 +465,9 @@ const list = photos.map((p, i) => ({
   .tunnel.ready .t-flash { animation: t-flash 1.1s cubic-bezier(.2,.7,.2,1) both; }
   @keyframes t-flash { from { opacity: 1; } to { opacity: 0; } }
   @keyframes t-pulse { from { opacity: .04; } to { opacity: .14; } }
+  .t-fail { display: none; position: absolute; inset: 0; margin: auto; width: min(80vw, 420px); height: max-content; text-align: center; color: rgba(255,255,255,.85); }
+  .tunnel.failed .t-fail { display: block; }
+  .tunnel.failed .t-hud, .tunnel.failed canvas { display: none; }
   .t-top { position: absolute; left: 22px; top: 22px; pointer-events: none; }
   .t-brand { font: .78rem/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: rgba(255,255,255,.82); text-shadow: 0 1px 8px rgba(0,0,0,.6); }
   .t-brand i { font-style: normal; color: #c9b8f5; }
@@ -476,7 +483,7 @@ const list = photos.map((p, i) => ({
   .t-speed { display: flex; align-items: center; gap: 10px; font: .75rem/1 var(--mono); letter-spacing: .14em; color: #d9ccff; }
   .t-bar { display: block; width: 90px; height: 2px; background: rgba(255,255,255,.18); border-radius: 2px; overflow: hidden; }
   .t-bar i { display: block; height: 100%; background: linear-gradient(90deg, #c9b8f5, #fff); transform-origin: left; transform: scaleX(0); }
-  .t-hint { font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.62); }
+  .t-hint { font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.62); }
   .t-hint .t { display: none; }
   @media (hover: none) { .t-hint .m { display: none; } .t-hint .t { display: inline; } }
   @media (max-width: 640px) {

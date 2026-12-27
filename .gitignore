@@ -8,3 +8,7 @@ photos-src/
 
 # Notes de travail locales
 *.local.md
+
+# Tests
+test-results/
+playwright-report/

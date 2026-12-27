@@ -4,9 +4,16 @@ import HyperTunnel from '../components/HyperTunnel.astro';
 import { photos, instagram } from '../content/photos';
 import { url } from '../utils';
 const P = '/images/photo/';
+// 520 px thumbnails for phones, 800 px for computers (scripts/thumbs.py)
+const set = (f: string) => `${url(P + f + '-thumb-s.webp')} 520w, ${url(P + f + '-thumb.webp')} 800w`;
+const sizes = '(max-width: 640px) calc(50vw - 22px), (max-width: 980px) 46vw, 390px';
+// list read by the viewer script; "<" is escaped so a caption can never close the block
+const list = photos.flatMap((p, i) => [p.file, ...(p.variants ?? [])].map((f, k, all) => ({ src: url(P + f + '.webp'), alt: p.alt, place: p.place ?? '', g: i, k, n: all.length })));
+const listJson = JSON.stringify(list).replace(/</g, '\\u003c');
+const EAGER = 1; // the first photo has the network for itself; the others follow at once, then load when they come near the screen
 ---
 <Base title="Photo · Ferdinand Lacroix" description="Photos de Ferdinand Lacroix, vice-président du club photo de Télécom SudParis : ville, montagne et nuit. Instagram @panoramiqe." image="/og/photo.jpg" imageAlt="Photos de Ferdinand Lacroix" bilingual>
-  <div class="photo-bg" aria-hidden="true" style={`background-image: url(${url('/images/photo/photo-bg.webp')})`}></div>
+  <div class="photo-bg" aria-hidden="true"><img data-src={url('/images/photo/photo-bg.webp')} alt="" decoding="async" /></div>
   <main class="page photo-page">
     <h1>Photo</h1>
     <p class="lead" data-l="fr">Une sélection de mes photos préférées. Vice-président de Déclic, le club photo de Télécom SudParis, je retouche sous Lightroom.</p>
@@ -23,11 +30,22 @@ const P = '/images/photo/';
       <div class="mosaic">
         {photos.map((ph, i) => (
           <button class="shot" type="button" data-i={i} data-ratio={ph.h / ph.w} aria-label={ph.alt.fr}>
-            <img
-              src={url(P + ph.file + '-thumb.webp')}
-              width={800} height={Math.round((800 * ph.h) / ph.w)}
-              alt={ph.alt.fr} loading={i < 6 ? 'eager' : 'lazy'} decoding="async"
-            />
+            {i < EAGER ? (
+              <img
+                srcset={set(ph.file)} sizes={sizes} src={url(P + ph.file + '-thumb.webp')}
+                width={800} height={Math.round((800 * ph.h) / ph.w)}
+                alt={ph.alt.fr} decoding="async" fetchpriority={i === 0 ? 'high' : undefined}
+              />
+            ) : (
+              <>
+                <img
+                  data-srcset={set(ph.file)} sizes={sizes}
+                  width={800} height={Math.round((800 * ph.h) / ph.w)}
+                  alt={ph.alt.fr} decoding="async"
+                />
+                <noscript><img src={url(P + ph.file + '-thumb.webp')} width={800} height={Math.round((800 * ph.h) / ph.w)} alt={ph.alt.fr} loading="lazy" /></noscript>
+              </>
+            )}
             {ph.variants && <span class="multi" aria-hidden="true" title={`${ph.variants.length + 1} versions`}></span>}
           </button>
         ))}
@@ -37,52 +55,79 @@ const P = '/images/photo/';
     )}
   </main>
 
+  <script type="application/json" data-viewer-photos set:html={listJson}></script>
   <dialog class="viewer" aria-label="Photo">
-    <button class="nav-btn close" type="button" aria-label="Fermer">×</button>
-    <button class="nav-btn prev" type="button" aria-label="Précédente">‹</button>
+    <button class="nav-btn close" type="button" aria-label="Fermer / Close">×</button>
+    <button class="nav-btn prev" type="button" aria-label="Précédente / Previous">‹</button>
     <figure>
       <img alt="" />
       <div class="dots" aria-hidden="true"></div>
       <figcaption></figcaption>
     </figure>
-    <button class="nav-btn next" type="button" aria-label="Suivante">›</button>
+    <button class="nav-btn next" type="button" aria-label="Suivante / Next">›</button>
   </dialog>
 </Base>
 
-<script define:vars={{ list: photos.flatMap((p, i) => [p.file, ...(p.variants ?? [])].map((f, k, all) => ({ src: url(P + f + '.webp'), alt: p.alt, place: p.place ?? '', g: i, k, n: all.length }))) }}>
-  const dlg = document.querySelector('dialog.viewer');
-  const img = dlg.querySelector('img');
-  const cap = dlg.querySelector('figcaption');
-  const dots = dlg.querySelector('.dots');
+<script>
+  type Shot = { src: string; alt: { fr: string; en: string }; place: string; g: number; k: number; n: number };
+  const list: Shot[] = JSON.parse(document.querySelector('[data-viewer-photos]')!.textContent!);
+  const dlg = document.querySelector<HTMLDialogElement>('dialog.viewer')!;
+  const img = dlg.querySelector('img')!;
+  const cap = dlg.querySelector('figcaption')!;
+  const dots = dlg.querySelector('.dots')!;
   let cur = 0;
   const lang = () => (document.documentElement.dataset.lang === 'en' ? 'en' : 'fr');
-  const show = (i) => {
+  const show = (i: number) => {
     cur = (i + list.length) % list.length;
     const p = list[cur];
     img.src = p.src;
     img.alt = p.alt[lang()];
     cap.textContent = p.place;
+    dlg.classList.remove('failed');
     // carrousel : un point par retouche de la même photo
     dots.replaceChildren(...(p.n > 1 ? Array.from({ length: p.n }, (_, k) => { const d = document.createElement('span'); if (k === p.k) d.className = 'on'; return d; }) : []));
     // précharge la suivante
     if (list.length > 1) new Image().src = list[(cur + 1) % list.length].src;
   };
-  document.querySelectorAll('.shot').forEach((b) =>
-    b.addEventListener('click', () => { show(list.findIndex((s) => s.g === +b.dataset.i)); dlg.showModal(); })
+  img.addEventListener('error', () => {
+    dlg.classList.add('failed');
+    cap.textContent = lang() === 'en' ? 'This photo could not be loaded. Check your connection.' : 'Cette photo n’a pas pu être chargée. Vérifie ta connexion.';
+  });
+  document.querySelectorAll<HTMLElement>('.shot').forEach((b) =>
+    b.addEventListener('click', () => { show(list.findIndex((s) => s.g === +b.dataset.i!)); dlg.showModal(); })
   );
-  dlg.querySelector('.close').addEventListener('click', () => dlg.close());
-  dlg.querySelector('.prev').addEventListener('click', () => show(cur - 1));
-  dlg.querySelector('.next').addEventListener('click', () => show(cur + 1));
+  dlg.querySelector('.close')!.addEventListener('click', () => dlg.close());
+  dlg.querySelector('.prev')!.addEventListener('click', () => show(cur - 1));
+  dlg.querySelector('.next')!.addEventListener('click', () => show(cur + 1));
   dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
   dlg.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') show(cur - 1);
     if (e.key === 'ArrowRight') show(cur + 1);
   });
+  // names of the photos follow the language of the page
+  const nameShots = () => document.querySelectorAll<HTMLElement>('.shot').forEach((b) => {
+    const alt = list.find((s) => s.g === +b.dataset.i!)!.alt[lang()];
+    b.setAttribute('aria-label', alt);
+    b.querySelector('img')!.alt = alt;
+  });
+  if (lang() === 'en') nameShots();
+  new MutationObserver(nameShots).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang'] });
+
+  // The backdrop is only decoration: it waits for the photos of the first screen
+  const bg = document.querySelector<HTMLImageElement>('.photo-bg img')!;
+  // once the first photo is on screen, not only received
+  const afterFirst = (f: () => void) => {
+    const go = () => setTimeout(f, 150);
+    if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
+  };
+  const startBg = () => { bg.addEventListener('load', () => bg.classList.add('on'), { once: true }); bg.src = bg.dataset.src!; };
+  afterFirst(startBg);
+
   // Mosaïque dans l'ordre de lecture : chaque photo va dans la colonne la plus courte
   // (sans JS, les colonnes CSS prennent le relais, rangées de haut en bas).
-  const mosaic = document.querySelector('.mosaic');
+  const mosaic = document.querySelector<HTMLElement>('.mosaic');
   if (mosaic) {
-    const shots = [...mosaic.querySelectorAll('.shot')];
+    const shots = [...mosaic.querySelectorAll<HTMLElement>('.shot')];
     let lastCols = 0;
     const layout = () => {
       // téléphone : 2 colonnes (plus de photos à l'écran), sinon une colonne par 300 px, 3 au plus
@@ -96,14 +141,25 @@ const P = '/images/photo/';
       for (const s of shots) {
         const c = cols.reduce((a, b) => (b.h < a.h - 0.01 ? b : a));
         c.el.appendChild(s);
-        c.h += +s.dataset.ratio + 0.04;
+        c.h += +s.dataset.ratio! + 0.04;
       }
     };
     layout();
     new ResizeObserver(layout).observe(mosaic);
+    // Thumbnails load once placed in their column, 1000 px before they enter the screen
+    const near = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        const i = en.target as HTMLImageElement;
+        i.srcset = i.dataset.srcset!;
+        near.unobserve(en.target);
+      }
+    }, { rootMargin: '1000px 0px' });
+    const start = () => mosaic.querySelectorAll('img[data-srcset]').forEach((i) => near.observe(i));
+    afterFirst(start);
   }
   // swipe mobile : gauche / droite = photo suivante / précédente, vers le bas = fermer
-  let x0 = null, y0 = 0;
+  let x0: number | null = null, y0 = 0;
   dlg.addEventListener('touchstart', (e) => {
     if (e.touches.length > 1) { x0 = null; return; } // pincement : on laisse zoomer
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
@@ -121,14 +177,17 @@ const P = '/images/photo/';
 <style>
   .photo-page { max-width: 1200px; }
   /* fond : branches en contre-jour, fixe et assombri pour laisser lire la page */
-  .photo-bg { position: fixed; inset: 0; z-index: -1; background-size: cover; background-position: center 30%; opacity: .32; pointer-events: none; }
+  .photo-bg { position: fixed; inset: 0; z-index: -1; opacity: .32; pointer-events: none; }
+  .photo-bg img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; opacity: 0; transition: opacity .6s ease; }
+  .photo-bg img.on { opacity: 1; }
   .photo-bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 20%, transparent 0%, var(--bg) 85%); }
   .mosaic { columns: 3 300px; column-gap: 12px; margin-top: 40px; }
   @media (max-width: 640px) { .mosaic { columns: 2; column-gap: 8px; margin-top: 28px; } .mosaic.js { gap: 8px; } .shot { margin-bottom: 8px; border-radius: 8px; } }
   .mosaic.js { columns: auto; display: flex; gap: 12px; align-items: flex-start; }
   .mosaic.js :global(.col) { flex: 1; min-width: 0; }
   .shot { display: block; width: 100%; padding: 0; margin: 0 0 12px; border: 0; background: var(--bg-2); border-radius: 10px; overflow: hidden; cursor: zoom-in; break-inside: avoid; }
-  .shot img { display: block; width: 100%; height: auto; transition: transform .5s ease, opacity .3s ease; }
+  @media (scripting: none) { .shot img[data-srcset] { display: none; } }
+  .shot img { display: block; width: 100%; height: auto; color: var(--muted); font-size: .85rem; transition: transform .5s ease, opacity .3s ease; }
   .shot:hover img { transform: scale(1.03); }
   .shot { position: relative; }
   /* pictogramme carrousel (deux carrés superposés), comme Instagram */
@@ -146,6 +205,8 @@ const P = '/images/photo/';
   .viewer::backdrop { background: rgba(5,5,8,.97); }
   .viewer figure { grid-column: 2; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
   .viewer img { max-width: 100%; max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); object-fit: contain; border-radius: 6px; }
+  .viewer.failed img { display: none; }
+  .viewer.failed figcaption { color: var(--text); font-size: 1rem; text-align: center; }
   .viewer figcaption { color: var(--muted); font-size: .85rem; min-height: 1.2em; }
   .nav-btn { width: 44px; height: 44px; justify-self: center; border-radius: 50%; border: 1px solid var(--line); background: rgba(22,22,24,.8); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
   .nav-btn:hover { border-color: rgba(255,255,255,.4); }

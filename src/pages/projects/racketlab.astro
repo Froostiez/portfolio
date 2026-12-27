@@ -79,9 +79,6 @@ const details = [
 ---
 <Base title="RacketLab · Ferdinand Lacroix" description="RacketLab, le catalogue immersif des raquettes du top 100 ATP et WTA : deux univers, raquette 3D, classements mis à jour chaque semaine. Contexte, fonctionnalités, stack et coulisses." image="/og/project-racketlab.jpg" imageAlt="RacketLab : les raquettes du circuit pro" bilingual>
   <Fragment slot="head">
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" />
     <link rel="preload" href={url(G + 'racket.glb')} as="fetch" crossorigin />
   </Fragment>
 
@@ -100,7 +97,7 @@ const details = [
         <p class="lead" data-l="en">An immersive catalogue of the rackets used by the ATP and WTA top 100. Pick a world, clay or grass, filter, compare, and the rankings update themselves every week.</p>
         <div class="btn-row">
           <a class="pill solid" data-magnetic href={SITE} target="_blank" rel="noopener"><span data-l="fr">Ouvrir RacketLab</span><span data-l="en">Open RacketLab</span> ↗</a>
-          <a class="pill glass" href="#univers"><span data-l="fr">Voir comment c’est fait</span><span data-l="en">See how it’s made</span> ↓</a>
+          <a class="pill glass dark" href="#univers"><span data-l="fr">Voir comment c’est fait</span><span data-l="en">See how it’s made</span> ↓</a>
         </div>
         </div>
       </div>
@@ -404,6 +401,7 @@ const details = [
 </script>
 
 <style>
+  .pill.glass.dark { background: rgba(20,16,12,.62); }   /* readable over any frame of the 3D scene */
   .rl { --amber: #F59E0B; --lime: #A3E635; --clay: #E06A3A; font-family: 'Outfit', system-ui, sans-serif; overflow-x: clip; }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
   section.wrap, .catalogue { margin-top: 120px; }
@@ -469,7 +467,7 @@ const details = [
   .toggle button[aria-pressed="true"] { color: #111; }
   .toggle i { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: var(--acc); box-shadow: 0 0 24px color-mix(in srgb, var(--acc) 60%, transparent); transition: transform .5s cubic-bezier(.5,1.6,.4,1), background .6s, box-shadow .6s; }
   .stage[data-u="women"] .toggle i { transform: translateX(100%); }
-  .drag-hint { position: absolute; z-index: 2; bottom: 16px; left: 50%; transform: translateX(-50%); font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.7); transition: opacity .5s; pointer-events: none; }
+  .drag-hint { position: absolute; z-index: 2; bottom: 16px; left: 50%; transform: translateX(-50%); font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.7); transition: opacity .5s; pointer-events: none; }
   .stage.touched .drag-hint, .stage.no3d .drag-hint { opacity: 0; }
 
   /* ───────── défilé du catalogue ───────── */
@@ -481,7 +479,7 @@ const details = [
   .track img { height: 240px; width: auto; transform: rotate(-6deg); filter: drop-shadow(0 12px 18px rgba(0,0,0,.45)); transition: transform .4s cubic-bezier(.3,1.6,.5,1); }
   .track figure:nth-child(even) img { transform: rotate(5deg); }
   .track figure:hover img { transform: rotate(0) scale(1.08) translateY(-6px); }
-  .track figcaption { font-size: .7rem; color: var(--muted); text-transform: capitalize; text-align: center; line-height: 1.2; }
+  .track figcaption { font-size: .75rem; color: var(--muted); text-transform: capitalize; text-align: center; line-height: 1.2; }
   @keyframes slide { to { transform: translateX(-50%); } }
 
   /* ───────── fonctionnalités ───────── */

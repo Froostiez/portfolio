@@ -33,6 +33,7 @@ npm install
 npm run dev       # http://localhost:4321
 npm run build     # static site in dist/
 npm run preview   # serve dist/ locally
+npm test          # check every page of dist/ (once before: npx playwright install chromium)
 ```
 
 ## Structure
@@ -48,9 +49,14 @@ src/
   styles/       global styles
 public/         images, videos, resumes, favicon, link preview images
 scripts/og.py   generates the link preview images (Python, Pillow)
+scripts/add-photo.py  adds a photo to the gallery (Python, Pillow)
+scripts/thumbs.py  generates the missing photo thumbnails (Python, Pillow)
+tests/          opens every page on a phone and a computer, and follows the main paths
 ```
 
-Adding a project, an experiment or a photo mostly means adding an entry in `src/content/`.
+Adding a project, an experiment or a photo mostly means adding an entry in `src/content/`. For a photo, `python scripts/add-photo.py path/to/photo.jpg` does everything: files, thumbnails and entry. The build stops with a clear message when something is missing.
+
+What the site must keep true is written in [STANDARDS.md](STANDARDS.md).
 
 ## License
 
@@ -84,11 +90,13 @@ Le site est bilingue (français et anglais), pensé pour le téléphone comme po
 
 ### Lancer le projet
 
-Il faut Node.js 22 ou plus récent. Les commandes sont les mêmes que plus haut : `npm install`, `npm run dev` (http://localhost:4321), `npm run build`, `npm run preview`.
+Il faut Node.js 22 ou plus récent. Les commandes sont les mêmes que plus haut : `npm install`, `npm run dev` (http://localhost:4321), `npm run build`, `npm run preview`, `npm test`.
 
 ### Structure
 
-Voir le schéma de la partie anglaise. Ajouter un projet, une expérience ou une photo revient surtout à ajouter une entrée dans `src/content/`.
+Voir le schéma de la partie anglaise. Ajouter un projet, une expérience ou une photo revient surtout à ajouter une entrée dans `src/content/`. Pour une photo, `python scripts/add-photo.py chemin/photo.jpg` fait tout : fichiers, vignettes et entrée. Si quelque chose manque, le build s'arrête avec un message clair.
+
+Ce que le site doit toujours respecter est écrit dans [STANDARDS.md](STANDARDS.md) (en anglais).
 
 ### Licence
 
