@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page, baseURL }) => {
   const own = new URL(baseURL!).origin;
@@ -73,17 +73,23 @@ test('photo tunnel opens and closes', async ({ page }) => {
   await expect(tunnel).toBeHidden();
 });
 
+// Without a graphics card the 3D draws about one image per second, or less: a smaller window and long limits.
+const slow3d = async (page: Page, isMobile: boolean) => {
+  test.setTimeout(240_000);
+  if (!isMobile) await page.setViewportSize({ width: 960, height: 600 });
+};
+
 test('the lab opens in 3D, and the switch changes version and stops the previous one', async ({ page, isMobile }) => {
-  test.setTimeout(120_000);   // software WebGL is slow
+  await slow3d(page, isMobile);
   const [first, second] = isMobile ? ['matiere', 'bocaux'] : ['bocaux', 'matiere'];
   const heavy: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/scenes/bocaux/')) heavy.push(r.url()); });
   await page.goto('./lab/#foret');
-  await expect(page.locator(`.world.${first}.ready`)).toBeVisible({ timeout: 50_000 });
+  await expect(page.locator(`.world.${first}.ready`)).toBeVisible({ timeout: 90_000 });
   if (isMobile) expect(heavy, 'the jars are not downloaded on a phone').toEqual([]);
   await page.locator(`[data-to="${second}"]`).click();
   await expect(page.locator('.world')).toHaveCount(1);
-  await expect(page.locator(`.world.${second}.ready`)).toBeVisible({ timeout: 50_000 });
+  await expect(page.locator(`.world.${second}.ready`)).toBeVisible({ timeout: 90_000 });
   await expect(page).toHaveURL(/#foret$/);   // same experiment in the other version
   await page.locator('[data-to="liste"]').click();
   await expect(page.locator('.world')).toHaveCount(0);
@@ -95,15 +101,15 @@ test('the lab opens in 3D, and the switch changes version and stops the previous
   await expect(page.locator('.world')).toHaveCount(0);
 });
 
-test('an experiment opens from the matter version', async ({ page }) => {
-  test.setTimeout(120_000);   // software WebGL is slow
+test('an experiment opens from the matter version', async ({ page, isMobile }) => {
+  await slow3d(page, isMobile);
   await page.emulateMedia({ reducedMotion: 'reduce' });   // short transformations: software WebGL draws few frames per second
   await page.goto('./lab/');
   await page.locator('[data-to="matiere"]').click();
-  await expect(page.locator('.matiere.ready')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.matiere.ready')).toBeVisible({ timeout: 90_000 });
   await page.locator('.matiere .open').click();
   await page.locator('.matiere .panel button', { hasText: 'Pétales' }).click();
-  await expect(page).toHaveURL(/#petales$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/#petales$/, { timeout: 90_000 });
   await page.locator('.matiere .enter').click();
   await page.locator('.matiere .dl').click();
   await expect(page).toHaveURL(/\/lab\/petales\/$/);

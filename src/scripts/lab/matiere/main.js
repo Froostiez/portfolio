@@ -798,14 +798,22 @@ export async function start({ root, tr, images, from, signal, onMove }) {
   }
   root.classList.add('ready');
   let ac = 0,
-    an = 0;
+    an = 0,
+    slow = 0; // frames in a row that took too long: a device without a graphics card, not a short pause
   const loop = (n) => {
     if (stopped) return;
     const d = (n - last) / 1000 || 0.016;
     last = n;
     if (!document.hidden && !panel.open && !document.documentElement.classList.contains('menu-open')) {
-      frame(min(0.05, d));
-      if (d < 0.4) {
+      slow = d > 0.12 ? slow + 1 : 0;
+      // a very slow device keeps the real pace, with fewer images, and drops to the lightest drawing at once
+      frame(min(slow > 3 ? 0.25 : 0.05, d));
+      if (slow > 3 && S[b].ok > 3 && (use1 > 0.45 || cap > 1)) {
+        use1 = 0.4;
+        cap = 1;
+        size();
+        ac = an = 0;
+      } else if (d < 0.4) {
         ac += d;
         an++;
       }
