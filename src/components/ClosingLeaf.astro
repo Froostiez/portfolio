@@ -1,0 +1,41 @@
+---
+// Closing signature, small, in the bottom right corner of its parent: the logo turns into the leaf, once,
+// when the corner is on screen. The brand file is used as is (public/brand) and only loaded at that moment.
+import { url } from '../utils';
+---
+<div class="closing" data-closing={url('/brand/animation-logo-vers-feuille.svg')} aria-hidden="true"></div>
+
+<style is:global>
+  .closing { position: absolute; right: 28px; bottom: 28px; width: 92px; height: 92px; pointer-events: none; }
+  @media (max-width: 760px) { .closing { right: 14px; bottom: 26px; width: 68px; height: 68px; } }
+  .closing svg { display: block; width: 100%; height: 100%; }
+  /* same rules as in the file: moving version, or still leaf with reduced motion */
+  .closing .st { display: none; }
+  @media (prefers-reduced-motion: reduce) { .closing .an { display: none; } .closing .st { display: inline; } }
+</style>
+
+<script>
+  const section = document.querySelector<HTMLElement>('[data-closing]');
+  if (section) {
+    let svg: SVGSVGElement | null = null, asked = false, inView = false;
+    const play = () => { if (svg && inView) { watch.disconnect(); setTimeout(() => svg!.unpauseAnimations(), 700); } };
+    const load = async () => {
+      asked = true;
+      const res = await fetch(section.dataset.closing!);
+      if (!res.ok) return;
+      const file = new DOMParser().parseFromString(await res.text(), 'image/svg+xml').documentElement;
+      file.querySelector('style')?.remove();             // its two rules are in the style above
+      svg = document.importNode(file, true) as unknown as SVGSVGElement;
+      section.append(svg);
+      svg.pauseAnimations();
+      svg.setCurrentTime(0);
+      play();
+    };
+    const watch = new IntersectionObserver(([e]) => {
+      if (e.intersectionRatio > 0 && !asked) load().catch(() => {});
+      inView = e.intersectionRatio > 0.7;
+      play();
+    }, { threshold: [0.02, 0.7, 0.75] });
+    watch.observe(section);
+  }
+</script>

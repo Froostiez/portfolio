@@ -1,0 +1,60 @@
+---
+// End of the projects page: the FL logo leaves trails behind it, then a way to the contact page.
+// Drawing, colours, distances and easing of the brand file (src/assets/brand/animation-FL.svg).
+// Its own <style> starts on load: here the trails play once when they come into view, then on hover, focus or touch.
+import file from '../assets/brand/animation-FL.svg?raw';
+import { url } from '../utils';
+const drawing = file.replace(/<style>[\s\S]*?<\/style>/, '').replace(' role="img" aria-label="Ferdinand Lacroix"', '');
+---
+<footer class="trails" data-trails>
+  <div>
+    <p><span data-l="fr">Un projet en tête ?</span><span data-l="en">Got a project in mind?</span></p>
+    <a class="pill solid" data-magnetic href={url('/contact')}><span data-l="fr">On en parle</span><span data-l="en">Let’s talk</span></a>
+  </div>
+  <div class="mark" aria-hidden="true" set:html={drawing} />
+</footer>
+
+<style is:global>
+  /* above the moving backdrop of the page, which fades into the brand black */
+  .trails { position: relative; z-index: 1; background: linear-gradient(transparent, #0b0b0b 18%); padding: 70px max(24px, calc(50vw - 476px)) 40px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+  .trails .mark { flex: none; width: 250px; aspect-ratio: 1; }
+  .trails svg { display: block; width: 100%; height: 100%; }
+  .trails p { margin: 0 0 20px; font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+  /* the brand asks for at least 150 px for the letters */
+  @media (max-width: 640px) { .trails { flex-direction: column; align-items: flex-start; padding: 60px 18px 30px; } .trails .mark { align-self: flex-end; } }
+  .trails path { stroke: #0b0b0b; stroke-width: 10px; paint-order: stroke; }
+  .trails .t { opacity: 0; transition: transform .8s cubic-bezier(.7, 0, .2, 1), opacity 0s .8s; }
+  .trails.stretch .t { opacity: 1; transition: transform 1.1s cubic-bezier(.16, 1, .3, 1), opacity 0s; }
+  .trails.stretch .f .t { transform: translate(calc(var(--o) * -1px), calc(var(--o) * -1px)); }
+  .trails.stretch .l .t { transform: translate(calc(var(--o) * 1px), calc(var(--o) * 1px)); }
+  /* one logo at a time: the one of the menu steps aside */
+  .nav .logo { transition: opacity .3s ease, visibility 0s; }
+  html.big-logo:not(.menu-open) .nav .logo { opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s .3s; }
+  @media (prefers-reduced-motion: reduce) { .trails .t, .trails.stretch .t, .nav .logo { transition: none; } }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-trails]');
+  const mark = root?.querySelector<HTMLElement>('.mark');
+  if (root && mark) {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let timer = 0, played = false, hover = false;
+    const set = (on: boolean) => root.classList.toggle('stretch', on);
+    const once = () => {
+      clearTimeout(timer);
+      set(true);
+      timer = window.setTimeout(() => set(hover), 1500);
+    };
+    new IntersectionObserver(([e]) => {
+      document.documentElement.classList.toggle('big-logo', e.intersectionRatio > 0.15);
+      if (e.intersectionRatio > 0.6 && !played && !still) { played = true; once(); }
+    }, { threshold: [0, 0.15, 0.2, 0.6, 0.65] }).observe(root);
+    const link = root.querySelector('a')!;
+    for (const el of [mark, link]) {
+      el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { hover = true; clearTimeout(timer); set(true); } });
+      el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { hover = false; set(false); } });
+    }
+    link.addEventListener('focus', () => { if (link.matches(':focus-visible')) once(); });
+    mark.addEventListener('click', () => { if (!hover) once(); });
+  }
+</script>

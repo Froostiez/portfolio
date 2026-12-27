@@ -1,9 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
 import BrushReveal from '../components/BrushReveal.astro';
+import SiteOpening from '../components/SiteOpening.astro';
+import openingInit from '../scripts/opening-init.js?raw';
 import { url } from '../utils';
 ---
 <Base title="Ferdinand Lacroix · Portfolio & Lab" description="Portfolio et laboratoire d’expériences de Ferdinand Lacroix, élève ingénieur à Télécom SudParis. / Portfolio and lab of experiments." hero bilingual>
+  <script is:inline slot="head" set:html={openingInit} />
+  <SiteOpening />
   <main>
   <BrushReveal label="Move to reveal" labelFr="Bouge pour révéler">
     <div class="bottom">
@@ -28,7 +32,7 @@ import { url } from '../utils';
   .bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 28px 32px; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
   .eyebrow {
     display: inline-block; padding: 6px 14px; border-radius: 999px; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase;
-    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25);
   }
   h1 { margin: 14px 0 0; font-size: 3.8vw; line-height: .88; letter-spacing: -0.03em; font-weight: 800; text-transform: uppercase; }
   .who { margin: 16px 0 0; font-size: 1.1rem; line-height: 1.45; text-shadow: 0 1px 10px rgba(10,8,20,.7); }

@@ -1,5 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
+import ClosingLeaf from '../components/ClosingLeaf.astro';
 import { url } from '../utils';
 
 const links = [
@@ -44,6 +45,7 @@ const slats = Array.from({ length: 12 }, (_, i) => i);
         <span data-l="en">Currently in Madrid (UC3M), otherwise Paris.</span>
       </p>
     </div>
+    <ClosingLeaf />
   </main>
 </Base>
 
@@ -135,7 +137,7 @@ const slats = Array.from({ length: 12 }, (_, i) => i);
     }
     .text { padding-top: 52vh; padding-top: 52svh; }
     .lead { font-size: 1.02rem; margin-bottom: 26px; }
-    .where { margin-top: 24px; }
+    .where { margin-top: 24px; padding-right: 76px; }   /* room for the leaf */
   }
 
   @media (prefers-reduced-motion: reduce) {

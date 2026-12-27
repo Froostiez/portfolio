@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 
 // browsers read line endings as \n: same hash on Windows and on GitHub
-const langInit = readFileSync(new URL('./src/scripts/lang-init.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const inlineHash = (file) =>
+  `sha256-${createHash('sha256').update(readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\r\n/g, '\n')).digest('base64')}`;
 
 // SITE et BASE sont définis automatiquement par le workflow GitHub Pages.
 // En local, les valeurs par défaut suffisent.
@@ -27,7 +28,7 @@ export default defineConfig({
       ],
       scriptDirective: {
         resources: ["'self'"],
-        hashes: [`sha256-${createHash('sha256').update(langInit).digest('base64')}`],
+        hashes: [inlineHash('./src/scripts/lang-init.js'), inlineHash('./src/scripts/opening-init.js')],
       },
       styleDirective: {
         resources: ["'self'", { resource: "'unsafe-inline'", kind: 'attribute' }],

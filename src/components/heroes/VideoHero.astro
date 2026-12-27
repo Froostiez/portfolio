@@ -122,7 +122,11 @@ const base = url('/videos/hero/');
   :global(html.hero-light) .vh-theme .t-light { display: inline; }
 
   /* Thème clair : la barre du haut passe en encre sombre (sauf menu téléphone ouvert) */
-  :global(html.hero-light:not(.menu-open) .nav .logo), :global(html.hero-light:not(.menu-open) .nav .links a), :global(html.hero-light:not(.menu-open) .nav .lang) { color: #14121a; }
+  :global(html.hero-light:not(.menu-open) .nav .links a), :global(html.hero-light:not(.menu-open) .nav .lang) { color: #14121a; }
+  :global(html.hero-light:not(.menu-open) .nav .logo) { color: #14121a; }
+  :global(html.hero-light:not(.menu-open) .nav .logo .name i) { background: #14121a; }
+  :global(html.hero-light:not(.menu-open) .nav .logo .on-dark) { display: none; }
+  :global(html.hero-light:not(.menu-open) .nav .logo .on-light) { display: block; }
   :global(html.hero-light:not(.menu-open) .nav .lang) { border-color: rgba(20,18,26,.2); }
   :global(html.hero-light[data-lang] .nav .lang [data-v]) { color: rgba(20,18,26,.45); }
   :global(html.hero-light[data-lang="fr"] .nav .lang [data-v="fr"]), :global(html.hero-light[data-lang="en"] .nav .lang [data-v="en"]) { color: #14121a; }

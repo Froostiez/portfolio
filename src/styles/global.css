@@ -1,10 +1,14 @@
+/* System font for the text, JetBrains Mono for small code-like labels */
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400; font-display: swap; src: url('../assets/fonts/jetbrains-mono-400.woff2') format('woff2'); }
 :root {
-  --bg: #0f0e14;
-  --bg-2: #181722;
-  --text: #f3eff8;
-  --muted: #a9a3b8;
-  --accent: #c9b8ff;
-  --pink: #ffa8cf;
+  --bg: #0b0b0b;
+  --bg-2: #161618;
+  --text: #ffffff;
+  --muted: #a8a8b2;
+  --accent: #c9b8f5;   /* brand lilac: never as text on white */
+  --ink: #0b0b0b;      /* text on lilac or white */
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
   --line: rgba(255, 255, 255, 0.12);
 }
 * { box-sizing: border-box; }
@@ -13,7 +17,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--sans);
   line-height: 1.6;
   -webkit-tap-highlight-color: transparent;
 }
@@ -29,9 +33,9 @@ a { color: inherit; }
 a.card:hover { transform: translateY(-3px); border-color: var(--accent); }
 .card h3 { margin: 0 0 6px; font-size: 1.2rem; }
 .card p { margin: 0 0 14px; color: var(--muted); font-size: .95rem; }
-.meta { color: var(--muted); font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; }
+.meta { color: var(--muted); font-family: var(--mono); font-size: .78rem; letter-spacing: 0; text-transform: lowercase; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.tag { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .75rem; color: var(--accent); }
+.tag { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-family: var(--mono); font-size: .75rem; color: var(--accent); }
 .section { margin-top: 56px; }
 .section h2 { font-size: 1.3rem; margin: 0 0 16px; }
 .list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
@@ -42,8 +46,8 @@ a.card:hover { transform: translateY(-3px); border-color: var(--accent); }
   display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; border-radius: 999px;
   text-decoration: none; font-weight: 600; font-size: .95rem; border: 1px solid transparent;
 }
-.pill.glass { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: #fff; }
-.pill.solid { background: #fff; color: #111; }
+.pill.glass { background: rgba(255,255,255,.14); border-color: rgba(255,255,255,.25); color: #fff; }
+.pill.solid { background: var(--accent); color: var(--ink); }
 /* Boutons magnétiques (src/scripts/magnetic.ts) : le texte est enveloppé dans .mag-label */
 .mag-label { display: inline-flex; align-items: center; gap: inherit; pointer-events: none; }
 .magnetic-on [data-magnetic], .magnetic-on [data-magnetic] .mag-label { will-change: transform; }

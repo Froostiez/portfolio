@@ -18,7 +18,7 @@ export type CategoryId = 'revelation' | 'video' | 'generatif' | 'webgl' | 'simul
 // Catégories du lab, dans l'ordre d'affichage (barre de filtres et tri par catégorie)
 export const categories: Record<CategoryId, { label: string; labelEn: string; color: string }> = {
   revelation: { label: 'Révélation d’image', labelEn: 'Image reveal', color: '#ffa8cf' },
-  video: { label: 'Vidéo', labelEn: 'Video', color: '#c9b8ff' },
+  video: { label: 'Vidéo', labelEn: 'Video', color: '#c9b8f5' },
   generatif: { label: 'Génératif', labelEn: 'Generative', color: '#8fe6d0' },
   webgl: { label: 'WebGL', labelEn: 'WebGL', color: '#8ccfff' },
   simulation: { label: 'Simulation et algorithmes', labelEn: 'Simulation & algorithms', color: '#ffd29a' },
@@ -175,8 +175,8 @@ export const experiments: Experiment[] = [
     title: 'Champ de croix',
     titleEn: 'Field of crosses',
     date: '2026-10',
-    description: 'Une grille de « × » qui pivotent en « + » et rosissent autour du curseur, comme une onde. Un clic envoie une vague. Clin d’œil à Lacroix.',
-    descriptionEn: 'A grid of “×” that turn into “+” and blush pink around the cursor, like a ripple. A click sends a wave. A nod to my surname, Lacroix.',
+    description: 'Une grille du « x » de mon logo : les croix grandissent et passent au lilas autour du curseur, puis se rendorment. Un clic envoie une vague. Clin d’œil à Lacroix.',
+    descriptionEn: 'A grid of the “x” from my logo: the marks grow and turn lilac around the cursor, then settle back. A click sends a wave. A nod to my surname, Lacroix.',
     tags: ['canvas', 'interaction', 'génératif'],
     stars: 2,
     category: 'generatif',
