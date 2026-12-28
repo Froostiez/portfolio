@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { pages } from './pages';
 
 // Measured on the phone, where text is the smallest and the screen the most crowded.
-for (const path of pages) {
+for (const path of [...pages, './lab/#liste']) {
   test(`readable and accessible: ${path}`, async ({ page, isMobile }) => {
     test.skip(!isMobile, 'phone only');
     await page.goto(path, { waitUntil: 'load' });

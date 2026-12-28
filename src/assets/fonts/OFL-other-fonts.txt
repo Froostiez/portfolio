@@ -5,6 +5,7 @@ Copyright (c) 2012 Natanael Gama (info@ndiscovered.com), with Reserved Font Name
 Copyright 2019 The Saira Stencil Project Authors (https://github.com/Omnibus-Type/Saira)
 Copyright 2012 The Press Start 2P Project Authors (cody@zone38.net), with Reserved Font Name "Press Start 2P"
 Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)
+Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

@@ -1,0 +1,186 @@
+---
+// The two 3D versions of the Lab page, and the switch between them and the list.
+// Bocaux (jars): an abandoned lab where each vessel holds an experiment, first choice on a computer.
+// Matière (matter): one cloud of grains that becomes each experiment, first choice on a phone.
+// Only the chosen version is downloaded and running; leaving it stops it and frees its memory.
+// The list (cards, filters, cylinder) stays one press away, and replaces the 3D where it cannot run.
+import '../styles/lab-worlds.css';
+import { categories, experiments } from '../content/experiments';
+import { intro, worldTexts } from '../content/lab-worlds';
+import { url } from '../utils';
+
+const data = {
+  files: url('/scenes/bocaux/'),
+  images: url('/scenes/img/'),
+  intro,
+  items: experiments.filter((e) => worldTexts[e.slug]).map((e) => ({
+    slug: e.slug, href: url(`/lab/${e.slug}/`), title: { fr: e.title, en: e.titleEn },
+    cat: { fr: categories[e.category].label, en: categories[e.category].labelEn }, ...worldTexts[e.slug],
+  })),
+};
+---
+<div class="lab-switch" role="group" aria-label="Version de la page / Page version">
+  <button type="button" data-to="bocaux" aria-pressed="false"><span data-l="fr">Bocaux</span><span data-l="en">Jars</span></button>
+  <button type="button" data-to="matiere" aria-pressed="false"><span data-l="fr">Matière</span><span data-l="en">Matter</span></button>
+  <button type="button" data-to="liste" aria-pressed="false"><span data-l="fr">Liste</span><span data-l="en">List</span></button>
+</div>
+<p class="lab-fail" role="status" hidden>
+  <span data-l="fr">La version 3D n’a pas pu s’afficher ici. Voici toutes les expériences en liste.</span>
+  <span data-l="en">The 3D version could not be shown here. Here are all the experiments as a list.</span>
+</p>
+
+<template id="world-bocaux">
+  <section class="world bocaux in0">
+    <canvas class="cv" tabindex="0" role="application" data-fr="Le labo en 3D : flèches pour avancer, Entrée pour plonger dans un récipient" data-en="The lab in 3D: arrows to move along, Enter to dive into a vessel"></canvas>
+    <div class="shade"></div>
+    <div class="head">
+      <p class="big" aria-hidden="true">Lab</p>
+      <p data-l="fr">Un labo laissé à la nature, où mes expériences vivent encore. <span class="m">Fais défiler</span><span class="t">Glisse</span> pour avancer, touche un récipient pour plonger dedans.</p>
+      <p data-l="en">A lab left to nature, where my experiments still live. <span class="m">Scroll</span><span class="t">Swipe</span> to move along, touch a vessel to dive into it.</p>
+    </div>
+    <div class="cap">
+      <div aria-live="polite"><h2 class="name"></h2><p class="cat"></p></div>
+      <button class="enter solid" type="button">
+        <span class="first"><span data-l="fr">Entrer</span><span data-l="en">Enter</span></span>
+        <span class="next"><span data-l="fr">Plonger</span><span data-l="en">Dive in</span></span>
+      </button>
+    </div>
+    <nav class="ticks" data-fr="Expériences" data-en="Experiments"></nav>
+    <div class="inside">
+      <h2></h2><p></p>
+      <div>
+        <a class="solid"><span data-l="fr">Ouvrir l’expérience</span><span data-l="en">Open the experiment</span></a>
+        <button class="back" type="button"><span data-l="fr">Ressortir</span><span data-l="en">Come back out</span></button>
+      </div>
+    </div>
+    <div class="load"><span data-l="fr">Le labo se réveille</span><span data-l="en">The lab is waking up</span><b><i></i></b></div>
+  </section>
+</template>
+
+<template id="world-matiere">
+  <section class="world matiere">
+    <canvas class="cv" tabindex="0" role="application" data-fr="Sculpture en grains : flèches pour changer d’expérience, Entrée pour y entrer" data-en="Sculpture made of grains: arrows to change experiment, Enter to go in"></canvas>
+    <div class="veil"></div><div class="load"></div><p class="count" aria-hidden="true"></p>
+    <div class="info">
+      <div aria-live="polite"><h2 class="ti"></h2><p class="de"></p></div>
+      <div class="acts">
+        <button type="button" class="enter solid" hidden><span data-l="fr">Entrer</span><span data-l="en">Enter</span></button>
+        <button type="button" class="prev ic" data-fr="Expérience précédente" data-en="Previous experiment">←</button>
+        <button type="button" class="next ic" data-fr="Expérience suivante" data-en="Next experiment">→</button>
+        <button type="button" class="open"><span data-l="fr">Toutes</span><span data-l="en">All</span></button>
+      </div>
+    </div>
+    <nav class="side" data-fr="Expériences" data-en="Experiments"></nav>
+    <div class="inside">
+      <h2 class="dt"></h2>
+      <div>
+        <a class="dl solid"><span data-l="fr">Ouvrir l’expérience</span><span data-l="en">Open the experiment</span></a>
+        <button class="back" type="button"><span data-l="fr">Ressortir</span><span data-l="en">Come back out</span></button>
+      </div>
+    </div>
+    <dialog class="panel" data-fr="Toutes les expériences" data-en="All the experiments">
+      <div class="top">
+        <h2><span data-l="fr">{data.items.length} expériences</span><span data-l="en">{data.items.length} experiments</span></h2>
+        <button type="button" class="close"><span data-l="fr">Fermer</span><span data-l="en">Close</span></button>
+      </div>
+      <ul class="all"></ul>
+    </dialog>
+  </section>
+</template>
+<script type="application/json" id="lab-worlds" set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />
+
+<script>
+  type View = 'bocaux' | 'matiere' | 'liste';
+  type Lang = 'fr' | 'en';
+  type Both = Record<Lang, string>;
+  type World = { relabel: () => void; goTo: (slug: string) => void };
+  type Item = { slug: string; href: string; title: Both; cat: Both; bocaux: Both; matiere: Both };
+
+  const KEY = 'lab-version';   // last version chosen with the switch, kept in the browser
+  const VIEWS: View[] = ['bocaux', 'matiere', 'liste'];
+  const data: { files: string; images: string; intro: Record<'bocaux' | 'matiere', Both>; items: Item[] } = JSON.parse(document.getElementById('lab-worlds')!.textContent!);
+  const root = document.documentElement;
+  const main = document.querySelector<HTMLElement>('main.lab')!;
+  const fail = document.querySelector<HTMLElement>('.lab-fail')!;
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('.lab-switch button')];
+  const lang = (): Lang => (root.dataset.lang === 'en' ? 'en' : 'fr');
+  const hash = () => decodeURIComponent(location.hash.slice(1));
+  // some browsers refuse too many address changes in a row: the scene must go on
+  const setHash = (h: string) => { try { history.replaceState(null, '', location.pathname + location.search + (h ? `#${h}` : '')); } catch {} };
+
+  let view: View | undefined, world: World | undefined, running: AbortController | undefined, section: HTMLElement | undefined;
+
+  function stop() {
+    running?.abort();
+    section?.remove();
+    running = world = section = undefined;
+  }
+
+  /** The buttons and the canvas get their spoken name in the language of the page. */
+  function label() {
+    section?.querySelectorAll<HTMLElement>('[data-fr]').forEach((el) => el.setAttribute('aria-label', el.dataset[lang()]!));
+    world?.relabel();
+  }
+
+  async function show(to: View, failed = false) {
+    if (to === view) return;
+    stop();
+    view = to;
+    main.dataset.view = to;
+    root.classList.toggle('lab-3d', to !== 'liste');
+    fail.hidden = !failed;
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.to === to)));
+    if (to === 'liste') return;
+
+    scrollTo({ top: 0, behavior: 'instant' });
+    const run = (running = new AbortController());
+    section = (document.getElementById(`world-${to}`) as HTMLTemplateElement).content.firstElementChild!.cloneNode(true) as HTMLElement;
+    const tr = (slug: string) => {
+      const e = data.items.find((i) => i.slug === slug), l = lang();
+      if (!e) return { title: to === 'bocaux' ? data.intro.bocaux[l] : 'Lab', cat: '', text: data.intro[to][l], href: '' };
+      return { title: e.title[l], cat: e.cat[l], text: e[to][l], href: e.href };
+    };
+    if (to === 'matiere') {   // something to read before the scene is ready
+      section.querySelector('.ti')!.textContent = tr(hash()).title;
+      section.querySelector('.de')!.textContent = tr(hash()).text;
+    }
+    main.append(section);
+    label();
+    // the graphics context can be taken away by the browser: the list takes over
+    section.querySelector('canvas')!.addEventListener('webglcontextlost', () => { if (!run.signal.aborted) show('liste', true); });
+    try {
+      const { start } = to === 'bocaux' ? await import('../scripts/lab/bocaux/main.js') : await import('../scripts/lab/matiere/main.js');
+      run.signal.throwIfAborted();
+      const started: World = await start({
+        root: section, files: data.files, images: data.images, from: hash(), signal: run.signal, tr,
+        onMove: (slug: string) => { if (!run.signal.aborted) setHash(slug); },
+      });
+      if (!run.signal.aborted) world = started;
+    } catch (e) {
+      if (run.signal.aborted) return;   // another version was chosen while this one was loading
+      console.warn(e);
+      show('liste', true);
+    }
+  }
+
+  buttons.forEach((b) => b.addEventListener('click', () => {
+    const to = b.dataset.to as View;
+    try { localStorage.setItem(KEY, to); } catch {}
+    if (to === 'liste') setHash('liste');
+    else if (hash() === 'liste') setHash('');
+    show(to);
+  }));
+  addEventListener('hashchange', () => (hash() === 'liste' ? show('liste') : world?.goTo(hash())));
+  new MutationObserver(label).observe(root, { attributes: true, attributeFilter: ['data-lang'] });
+
+  // Which version first: the address (#liste, or filters of the list), the last choice, then the device.
+  let saved: string | null = null;
+  try { saved = localStorage.getItem(KEY); } catch {}
+  const query = new URLSearchParams(location.search);
+  const phone = innerWidth < 700 || (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 700);
+  // about 10 MB for Bocaux: never by surprise for a visitor who asked the browser to save data
+  const thrifty = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+  if (hash() === 'liste' || ['sort', 'cat', 'stars'].some((k) => query.has(k))) show('liste');
+  else if (VIEWS.includes(saved as View)) show(saved as View);
+  else show(phone || thrifty ? 'matiere' : 'bocaux');
+</script>
