@@ -67,7 +67,8 @@ const PORTRAIT_START = 2; // the tall photo suits phones better
 
 <script>
   // ───────── CONFIG ─────────
-  const HEAT_RADIUS = 92;      // px, size of the warm spot around the cursor
+  const HEAT_RADIUS = 25;      // px, size of the warm spot around the cursor
+  const HEAT_UP = 70;          // how fast the glass warms up (a thin spot passes quickly, so it must be high)
   const HEAT_FADE = 0.7;       // s, how long the glass stays warm
   const EVAPORATE = 5.5;       // how fast warm mist disappears
   const REFOG = 5;             // s, time for the mist to come back
@@ -88,7 +89,7 @@ const PORTRAIT_START = 2; // the tall photo suits phones better
   // r = mist (0 clear, 1 fogged), g = heat
   const SIM = `#version 300 es
   precision highp float; in vec2 v; out vec4 o; uniform sampler2D t; uniform vec2 px,size,a,b; uniform float dt,on,rad,fill;
-  uniform float fade,evap,refog;
+  uniform float fade,warm,evap,refog;
   void main(){
     vec2 c=texture(t,v).rg;
     float n=texture(t,v+vec2(px.x,0.)).g+texture(t,v-vec2(px.x,0.)).g+texture(t,v+vec2(0.,px.y)).g+texture(t,v-vec2(0.,px.y)).g;
@@ -96,7 +97,7 @@ const PORTRAIT_START = 2; // the tall photo suits phones better
     heat*=exp(-dt/fade);
     vec2 p=v*size, ab=b-a; float h=clamp(dot(p-a,ab)/max(dot(ab,ab),1e-4),0.,1.);
     float q=length(p-a-ab*h)/rad;
-    heat+=max(0.,exp(-q*q*2.2)-heat)*(1.-exp(-dt*16.))*on;
+    heat+=max(0.,exp(-q*q*2.2)-heat)*(1.-exp(-dt*warm))*on;
     float f=c.r-smoothstep(.06,.8,heat)*evap*dt;
     f+=dt/refog*(1.-smoothstep(.02,.2,heat))+fill*dt*2.2;
     o=vec4(clamp(f,0.,1.),heat,0.,1.);
@@ -423,7 +424,7 @@ const PORTRAIT_START = 2; // the tall photo suits phones better
       gl.uniform2f(sim.u.a, ptr.px, h - ptr.py); gl.uniform2f(sim.u.b, ptr.x, h - ptr.y);
       gl.uniform1f(sim.u.dt, dt); gl.uniform1f(sim.u.on, ptr.on ? 1 : 0);
       gl.uniform1f(sim.u.rad, HEAT_RADIUS * 1.25); gl.uniform1f(sim.u.fill, fade < 1 ? 1 : 0);
-      gl.uniform1f(sim.u.fade, HEAT_FADE); gl.uniform1f(sim.u.evap, EVAPORATE); gl.uniform1f(sim.u.refog, REFOG);
+      gl.uniform1f(sim.u.fade, HEAT_FADE); gl.uniform1f(sim.u.warm, HEAT_UP); gl.uniform1f(sim.u.evap, EVAPORATE); gl.uniform1f(sim.u.refog, REFOG);
       fullscreen();
       gl.useProgram(wipe.p);
       gl.uniform2f(wipe.u.size, w, h);
