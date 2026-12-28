@@ -28,7 +28,6 @@ export const photos: Photo[] = [
   { file: 'p10', w: 1500, h: 2000, alt: { fr: "Canopée de grands arbres, vue d'en bas", en: "Canopy of tall trees, seen from below" } }, // PXL_20260409_130135807.jpg
   { file: 'p11', w: 2000, h: 1333, alt: { fr: "Caténaires en contre-jour au coucher du soleil", en: "Overhead lines silhouetted at sunset" } }, // fullsizeoutput_2af~2.jpeg
   { file: 'p12', w: 1200, h: 1600, alt: { fr: "Porte de temple ancienne dans la forêt", en: "Ancient temple gate in the forest" } }, // IMG_6238.jpg
-  { file: 'p13', w: 2000, h: 1333, alt: { fr: "Groupe au sommet d'une crête", en: "Group at the top of a ridge" } }, // _MG_8175.JPG
   { file: 'p14', w: 2000, h: 1333, alt: { fr: "Coureurs dans un nuage de poussière", en: "Runners in a cloud of dust" } }, // _MG_9367 Copy Copy.JPG
   { file: 'p15', w: 1440, h: 960, alt: { fr: "Trois silhouettes au crépuscule", en: "Three silhouettes at dusk" } }, // IMG_20210926_213938_453.jpg
   { file: 'p16', w: 1500, h: 2000, alt: { fr: "Pause dans une vallée de montagne", en: "A break in a mountain valley" } }, // PXL_20260826_110159638.jpg
