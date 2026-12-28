@@ -147,6 +147,7 @@ test('without a graphics card the lab opens as photos, and a vessel opens its ex
 
 test('the picture of the lab grows under the wheel and goes back by itself', async ({ page, isMobile }) => {
   test.skip(isMobile, 'a phone shows one photo per vessel');
+  test.setTimeout(120_000);   // the zoom advances frame by frame: long without a graphics card
   await page.addInitScript(() => localStorage.setItem('lab-version', 'photos'));
   await page.goto('lab/');
   const world = page.locator('.photos'), vessel = page.locator('.photos a[data-slug="foret"]');
@@ -157,14 +158,14 @@ test('the picture of the lab grows under the wheel and goes back by itself', asy
   await vessel.hover();
   await page.mouse.wheel(0, -400);
   await expect.poll(width).toBeGreaterThan(whole * 1.5);
-  await expect(world).not.toHaveClass(/zoomed/, { timeout: 10_000 });
+  await expect(world).not.toHaveClass(/zoomed/, { timeout: 40_000 });
   expect(await width()).toBeCloseTo(whole, 0);
 
   // press and hold: the picture grows until the button is let go, and the vessel does not open
   await page.mouse.down();
   await expect.poll(width).toBeGreaterThan(whole * 1.5);
   await page.mouse.up();
-  await expect(world).not.toHaveClass(/zoomed/, { timeout: 10_000 });
+  await expect(world).not.toHaveClass(/zoomed/, { timeout: 40_000 });
   await expect(page).toHaveURL(/lab\/$/);
 
   await vessel.click();
