@@ -67,11 +67,12 @@ test('flow map shows a still picture when the graphics context is lost', async (
 });
 
 test('the lab shows its photos without WebGL, or when the graphics context is lost', async ({ page }) => {
+  test.setTimeout(240_000);   // without a graphics card the 3D draws about one image per second, or less
   await page.goto('./lab/');
   await page.locator('[data-to="matiere"]').click();
-  await expect(page.locator('.matiere.ready')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.matiere.ready')).toBeVisible({ timeout: 90_000 });
   await page.evaluate(() => document.querySelector<HTMLCanvasElement>('.world canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext());
-  await expect(page.locator('.photos .why')).toBeVisible();
+  await expect(page.locator('.photos .why')).toBeVisible({ timeout: 60_000 });
   await withoutWebGL(page);
   for (const version of ['bocaux', 'matiere']) {
     await page.evaluate((v) => localStorage.setItem('lab-version', v), version);
