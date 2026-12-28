@@ -150,6 +150,7 @@ test('the 3D project tells each chapter in plain text on a phone', async ({ page
 });
 
 test('the opening of the home page never brings a scrollbar', async ({ page }) => {
+  test.setTimeout(120_000);   // the opening advances frame by frame: long without a graphics card
   // sizes read on every frame: a scrollbar would shift the page, then vanish when the opening ends
   await page.addInitScript(() => {
     const w = window as unknown as { extra: number; frames: number };
@@ -164,7 +165,7 @@ test('the opening of the home page never brings a scrollbar', async ({ page }) =
     read();
   });
   await page.goto('./');
-  await expect(page.locator('.site-opening')).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.locator('.site-opening')).toHaveCount(0, { timeout: 90_000 });
   const { extra, frames } = await page.evaluate(() => { const w = window as unknown as { extra: number; frames: number }; return { extra: w.extra, frames: w.frames }; });
   expect(frames).toBeGreaterThan(5);
   expect(extra).toBe(0);
