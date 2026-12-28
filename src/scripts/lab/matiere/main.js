@@ -1,3 +1,4 @@
+import { pace } from '../pace.js';
 import * as E from './engine.js';
 import { F, FONT, PX, cvs, dist, fill, mask } from './shapes.js';
 
@@ -11,7 +12,7 @@ const lp = (a, b, k) => a + (b - a) * k,
   };
 
 /** Starts the scene in `root`. Everything stops and the memory is freed when `signal` is aborted. See LabWorlds.astro. */
-export async function start({ root, tr, images, from, signal, onMove }) {
+export async function start({ root, tr, images, from, signal, onMove, onSlow }) {
   const $ = (q) => root.querySelector(q),
     cv = $('.cv'),
     calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -800,11 +801,14 @@ export async function start({ root, tr, images, from, signal, onMove }) {
   let ac = 0,
     an = 0,
     slow = 0; // frames in a row that took too long: a device without a graphics card, not a short pause
+  const watch = pace();
   const loop = (n) => {
     if (stopped) return;
     const d = (n - last) / 1000 || 0.016;
     last = n;
     if (!document.hidden && !panel.open && !document.documentElement.classList.contains('menu-open')) {
+      if (watch(d * 1000) == 'slow') onSlow?.();
+      if (stopped) return;
       slow = d > 0.12 ? slow + 1 : 0;
       // a very slow device keeps the real pace, with fewer images, and drops to the lightest drawing at once
       frame(min(slow > 3 ? 0.25 : 0.05, d));

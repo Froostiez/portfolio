@@ -37,6 +37,7 @@ Measured by hand with Lighthouse (mobile, median of 3 runs) before merging a cha
 | Weight of the home page | 0.4 MB |
 | Weight of the lab page, on a phone | 0.3 MB |
 | Weight of the lab page, on a computer (jars in 3D, loaded once the page is shown) | 11 MB |
+| Weight of the lab page in photos (device too slow for the 3D) | 0.6 MB (1 MB on a very dense screen, or once zoomed in) |
 | Animations on a recent phone | 50 frames per second |
 | Build | 10 s |
 

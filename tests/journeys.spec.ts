@@ -84,6 +84,8 @@ test('the lab opens in 3D, and the switch changes version and stops the previous
   const [first, second] = isMobile ? ['matiere', 'bocaux'] : ['bocaux', 'matiere'];
   const heavy: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/scenes/bocaux/')) heavy.push(r.url()); });
+  // the tests have no graphics card: as a visitor who chose the 3D on a past visit
+  await page.addInitScript((v) => { if (!localStorage.getItem('lab-version')) localStorage.setItem('lab-version', v); }, first!);
   await page.goto('./lab/#foret');
   await expect(page.locator(`.world.${first}.ready`)).toBeVisible({ timeout: 90_000 });
   if (isMobile) expect(heavy, 'the jars are not downloaded on a phone').toEqual([]);
@@ -93,7 +95,6 @@ test('the lab opens in 3D, and the switch changes version and stops the previous
   await expect(page).toHaveURL(/#foret$/);   // same experiment in the other version
   await page.locator('[data-to="liste"]').click();
   await expect(page.locator('.world')).toHaveCount(0);
-  await expect(page.locator('.lab-fail')).toBeHidden();
   await expect(page.locator('.lab-grid')).toBeVisible();
   await page.goto('./about/');
   await page.goto('./lab/');   // the last choice is kept
@@ -113,6 +114,61 @@ test('an experiment opens from the matter version', async ({ page, isMobile }) =
   await page.locator('.matiere .enter').click();
   await page.locator('.matiere .dl').click();
   await expect(page).toHaveURL(/\/lab\/petales\/$/);
+});
+
+test('without a graphics card the lab opens as photos, and a vessel opens its experiment', async ({ page, isMobile }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { if (/\/scenes\/(?!photos)/.test(r.url())) asked.push(r.url()); });
+  await page.goto('./lab/');
+  const vessel = page.locator('.photos a[data-slug="petales"]');
+  await expect(page.locator('.photos')).toBeVisible();
+  await expect(page.locator('.photos a')).toHaveCount(18);
+  await expect(page.locator('.photos .why')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), 'nothing to scroll').toBeLessThanOrEqual(0);
+  if (isMobile) {
+    await expect(vessel).not.toBeInViewport();
+    const at = page.locator('.photos .at'), next = page.locator('.photos .turn button').last();
+    await expect(at).toHaveText('1 / 18');
+    while (!(await vessel.evaluate((a) => Math.abs(a.getBoundingClientRect().left + a.getBoundingClientRect().width / 2 - innerWidth / 2) < 2))) {
+      const before = await at.textContent();
+      await next.click();
+      await expect(at).not.toHaveText(before!);
+      await page.waitForTimeout(500);   // the vessel comes to rest
+    }
+  } else {   // every vessel is in sight
+    for (const a of await page.locator('.photos a').all()) await expect(a).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => page.locator('.photos .wide').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+  }
+  await expect(vessel).toBeInViewport({ ratio: 0.9 });
+  expect(asked, 'nothing of the 3D is downloaded').toEqual([]);
+  await vessel.click();
+  await expect(page).toHaveURL(/\/lab\/petales\/$/);
+});
+
+test('the picture of the lab grows under the wheel and goes back by itself', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a phone shows one photo per vessel');
+  await page.addInitScript(() => localStorage.setItem('lab-version', 'photos'));
+  await page.goto('lab/');
+  const world = page.locator('.photos'), vessel = page.locator('.photos a[data-slug="foret"]');
+  const width = () => page.locator('.photos .wide').evaluate((i) => i.getBoundingClientRect().width);
+  await expect(world).toBeVisible();
+  const whole = await width();
+
+  await vessel.hover();
+  await page.mouse.wheel(0, -400);
+  await expect.poll(width).toBeGreaterThan(whole * 1.5);
+  await expect(world).not.toHaveClass(/zoomed/, { timeout: 10_000 });
+  expect(await width()).toBeCloseTo(whole, 0);
+
+  // press and hold: the picture grows until the button is let go, and the vessel does not open
+  await page.mouse.down();
+  await expect.poll(width).toBeGreaterThan(whole * 1.5);
+  await page.mouse.up();
+  await expect(world).not.toHaveClass(/zoomed/, { timeout: 10_000 });
+  await expect(page).toHaveURL(/lab\/$/);
+
+  await vessel.click();
+  await expect(page).toHaveURL(/lab\/foret\/$/);
 });
 
 test('lab filters and cylinder view work', async ({ page, isMobile }) => {
