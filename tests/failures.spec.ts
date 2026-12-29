@@ -66,20 +66,39 @@ test('flow map shows a still picture when the graphics context is lost', async (
   await expect.poll(() => page.locator('.still').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
 });
 
-test('the lab shows its list without WebGL, or when the graphics context is lost', async ({ page }) => {
+test('the lab shows its photos without WebGL, or when the graphics context is lost', async ({ page }) => {
   test.setTimeout(240_000);   // without a graphics card the 3D draws about one image per second, or less
   await page.goto('./lab/');
   await page.locator('[data-to="matiere"]').click();
   await expect(page.locator('.matiere.ready')).toBeVisible({ timeout: 90_000 });
   await page.evaluate(() => document.querySelector<HTMLCanvasElement>('.world canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext());
-  await expect(page.locator('.lab-fail')).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator('.lab-grid')).toBeVisible();
+  await expect(page.locator('.photos .why')).toBeVisible({ timeout: 60_000 });
   await withoutWebGL(page);
   for (const version of ['bocaux', 'matiere']) {
     await page.evaluate((v) => localStorage.setItem('lab-version', v), version);
     await page.goto('./about/');
     await page.goto('./lab/');
-    await expect(page.locator('.lab-fail')).toBeVisible();
-    await expect(page.locator('.lab-grid')).toBeVisible();
+    await expect(page.locator('.photos .why')).toBeVisible();
+    await expect(page.locator('.world')).toHaveCount(1);
   }
+});
+
+test('a device too slow for the 3D gets the photos of the lab', async ({ page, isMobile }) => {
+  test.setTimeout(240_000);
+  if (!isMobile) await page.setViewportSize({ width: 960, height: 600 });
+  // the browser announces a graphics card, and still draws slowly: only the speed of the images can tell
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext as any;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, o?: any) {
+      return get.call(this, type, o && { ...o, failIfMajorPerformanceCaveat: false });
+    } as any;
+    const read = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (k: number) { return k === 0x9246 || k === this.RENDERER ? 'Some card' : read.call(this, k); };
+    const next = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => next(() => setTimeout(() => f(performance.now()), 800));
+  });
+  await page.goto('./lab/');
+  await expect(page.locator(isMobile ? '.world.matiere' : '.world.bocaux')).toBeVisible();
+  await expect(page.locator('.photos .why')).toBeVisible({ timeout: 120_000 });
+  await expect(page.locator('.world')).toHaveCount(1);
 });

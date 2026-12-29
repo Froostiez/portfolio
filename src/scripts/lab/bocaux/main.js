@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { HELP, SC, VESSELS } from './scenes.js';
 import * as G from './glsl.js';
+import { pace } from '../pace.js';
 
 /** Starts the scene in `root`. Everything stops and the memory is freed when `signal` is aborted. See LabWorlds.astro. */
-export async function start({ root: box, tr, files, images, from, signal, onMove }) {
+export async function start({ root: box, tr, files, images, from, signal, onMove, onSlow }) {
   const $ = (q) => box.querySelector(q),
     cv = $('.cv');
   const on = (target, type, fn, o) => target.addEventListener(type, fn, { signal, ...o });
@@ -1281,6 +1282,7 @@ export async function start({ root: box, tr, files, images, from, signal, onMove
     cnt = 0,
     acc = 0,
     busy = false;
+  const watch = pace();
   const loop = (n) => {
     if (stopped) return;
     const dt = clamp((n - last) / 1000 || 0.016, 0.001, 0.05);
@@ -1291,6 +1293,14 @@ export async function start({ root: box, tr, files, images, from, signal, onMove
       if (want.length && !busy) {
         busy = true;
         warm().finally(() => (busy = false));
+      }
+      const verdict = watch(raw);
+      if (verdict == 'slow') onSlow?.();
+      if (stopped) return;
+      if (verdict && scale > 0.6) {
+        half = true;
+        scale = 0.6;
+        size();
       }
       if (fade >= 1 && raw < 200) {
         acc += raw;

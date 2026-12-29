@@ -1,11 +1,15 @@
 ---
-// The two 3D versions of the Lab page, and the switch between them and the list.
+// The two 3D versions of the Lab page, the photos that replace them on a slow device, and the switch between them and the list.
 // Bocaux (jars): an abandoned lab where each vessel holds an experiment, first choice on a computer.
 // Matière (matter): one cloud of grains that becomes each experiment, first choice on a phone.
 // Only the chosen version is downloaded and running; leaving it stops it and frees its memory.
-// The list (cards, filters, cylinder) stays one press away, and replaces the 3D where it cannot run.
+// Photos: still pictures of the jars, for a device without a graphics card or too slow for the 3D.
+//   Computer: one picture of the whole lab, each vessel opens its experiment. Phone: one photo per vessel, two pages.
+//   The word "Photos" joins the switch only on these devices; the two 3D versions can still be asked for.
+// The list (cards, filters, cylinder) stays one press away.
 import '../styles/lab-worlds.css';
 import { categories, experiments } from '../content/experiments';
+import { spots } from '../content/lab-photos';
 import { intro, worldTexts } from '../content/lab-worlds';
 import { url } from '../utils';
 
@@ -18,16 +22,58 @@ const data = {
     cat: { fr: categories[e.category].label, en: categories[e.category].labelEn }, ...worldTexts[e.slug],
   })),
 };
+const shots = data.items.filter((i) => spots[i.slug]);
+const photo = (name: string) => url(`/scenes/photos/${name}.webp`);
 ---
 <div class="lab-switch" role="group" aria-label="Version de la page / Page version">
+  <button type="button" class="light" data-to="photos" aria-pressed="false">Photos</button>
   <button type="button" data-to="bocaux" aria-pressed="false"><span data-l="fr">Bocaux</span><span data-l="en">Jars</span></button>
   <button type="button" data-to="matiere" aria-pressed="false"><span data-l="fr">Matière</span><span data-l="en">Matter</span></button>
   <button type="button" data-to="liste" aria-pressed="false"><span data-l="fr">Liste</span><span data-l="en">List</span></button>
 </div>
-<p class="lab-fail" role="status" hidden>
-  <span data-l="fr">La version 3D n’a pas pu s’afficher ici. Voici toutes les expériences en liste.</span>
-  <span data-l="en">The 3D version could not be shown here. Here are all the experiments as a list.</span>
-</p>
+
+<template id="world-photos">
+  <section class="world photos" style={`--room:url(${photo('room')})`}>
+    <div class="set">
+      <img class="wide" src={photo('lab-1600')} srcset={`${photo('lab-1600')} 1600w, ${photo('lab-2400')} 2400w, ${photo('lab-3840')} 3840w`} sizes="max(100vw, 142vh)" width="3840" height="2880" alt="" loading="lazy" decoding="async" />
+      <ul role="list">
+        {shots.map((e) => {
+          const [x, y, w, h] = spots[e.slug]!;
+          return (
+            <li>
+              <a href={e.href} data-slug={e.slug} style={`--x:${x / 10}%;--y:${y / 10}%;--w:${w / 10}%;--h:${h / 10}%`}>
+                <img src={photo(`${e.slug}-s`)} srcset={`${photo(`${e.slug}-s`)} 400w, ${photo(e.slug)} 800w`} sizes="min(88vw, 45vh)" width="800" height="1280" alt="" loading="lazy" decoding="async" />
+                <span class="name"><span data-l="fr">{e.title.fr}</span><span data-l="en">{e.title.en}</span></span>
+                <span class="say" aria-hidden="true">
+                  <b><span data-l="fr">{e.title.fr}</span><span data-l="en">{e.title.en}</span></b>
+                  <span data-l="fr">{e.bocaux.fr}</span><span data-l="en">{e.bocaux.en}</span>
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+    <div class="intro">
+      <p class="big" aria-hidden="true">Lab</p>
+      <p data-l="fr">Un labo laissé à la nature, où mes expériences vivent encore. Choisis un récipient pour l’ouvrir.</p>
+      <p data-l="en">A lab left to nature, where my experiments still live. Pick a vessel to open it.</p>
+      <p class="hint" data-l="fr">Molette ou appui long pour zoomer.</p>
+      <p class="hint" data-l="en">Scroll or press and hold to zoom.</p>
+      <p class="slide" data-l="fr">Glisse pour passer d’un récipient à l’autre, touche-le pour l’ouvrir.</p>
+      <p class="slide" data-l="en">Swipe from one vessel to the next, tap one to open it.</p>
+      <p class="why" role="status" hidden>
+        <span data-l="fr">La 3D est trop lourde pour cet appareil : voici le labo en photos.</span>
+        <span data-l="en">The 3D is too heavy for this device: here is the lab in photos.</span>
+      </p>
+    </div>
+    <nav class="turn" data-fr="Changer de récipient" data-en="Change vessel">
+      <button type="button" class="ic" data-by="-1" data-fr="Récipient précédent" data-en="Previous vessel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+      <span class="at" aria-hidden="true">1 / {shots.length}</span>
+      <button type="button" class="ic" data-by="1" data-fr="Récipient suivant" data-en="Next vessel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+    </nav>
+  </section>
+</template>
 
 <template id="world-bocaux">
   <section class="world bocaux in0">
@@ -90,18 +136,17 @@ const data = {
 <script type="application/json" id="lab-worlds" set:html={JSON.stringify(data).replace(/</g, '\\u003c')} />
 
 <script>
-  type View = 'bocaux' | 'matiere' | 'liste';
+  type View = 'photos' | 'bocaux' | 'matiere' | 'liste';
   type Lang = 'fr' | 'en';
   type Both = Record<Lang, string>;
   type World = { relabel: () => void; goTo: (slug: string) => void };
   type Item = { slug: string; href: string; title: Both; cat: Both; bocaux: Both; matiere: Both };
 
   const KEY = 'lab-version';   // last version chosen with the switch, kept in the browser
-  const VIEWS: View[] = ['bocaux', 'matiere', 'liste'];
+  const VIEWS: View[] = ['photos', 'bocaux', 'matiere', 'liste'];
   const data: { files: string; images: string; intro: Record<'bocaux' | 'matiere', Both>; items: Item[] } = JSON.parse(document.getElementById('lab-worlds')!.textContent!);
   const root = document.documentElement;
   const main = document.querySelector<HTMLElement>('main.lab')!;
-  const fail = document.querySelector<HTMLElement>('.lab-fail')!;
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('.lab-switch button')];
   const lang = (): Lang => (root.dataset.lang === 'en' ? 'en' : 'fr');
   const hash = () => decodeURIComponent(location.hash.slice(1));
@@ -122,13 +167,163 @@ const data = {
     world?.relabel();
   }
 
-  async function show(to: View, failed = false) {
+  /** False without a graphics card (or with WebGL turned off): the browser would then compute the 3D by itself, very slowly. */
+  function smooth3d() {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+      if (!gl) return false;
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      const card = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return !/swiftshader|llvmpipe|softpipe|basic render/i.test(card);
+    } catch { return false; }
+  }
+
+  /** The photos: plain links, a phone shows them one by one. */
+  function startPhotos(el: HTMLElement, signal: AbortSignal) {
+    const set = el.querySelector<HTMLElement>('.set')!, slides = [...set.querySelectorAll('li')], count = el.querySelector('.at')!;
+    const step = () => slides[1]!.offsetLeft - slides[0]!.offsetLeft;
+    let raf = 0, now = 0;
+    // on a phone the room stays still, and only the vessels pass by: `--far` tells each one how far it is from the middle
+    const place = () => {
+      raf = 0;
+      if (!step()) return;
+      const at = set.scrollLeft / step();
+      now = Math.round(at);
+      slides.forEach((li, i) => li.style.setProperty('--far', Math.min(1, Math.abs(i - at)).toFixed(3)));
+      el.style.setProperty('--at', (at / (slides.length - 1)).toFixed(4));
+      count.textContent = `${now + 1} / ${slides.length}`;
+      if (at > .5) el.classList.add('moved');
+    };
+    const go = (i: number, behavior?: ScrollBehavior) => set.scrollTo({ left: Math.max(0, Math.min(slides.length - 1, i)) * step(), behavior });
+    set.addEventListener('scroll', () => { raf ||= requestAnimationFrame(place); }, { signal, passive: true });
+    new ResizeObserver((_, o) => { if (signal.aborted) o.disconnect(); else place(); }).observe(set);
+    el.querySelectorAll<HTMLButtonElement>('.turn button').forEach((b) => b.addEventListener('click', () => go(now + Number(b.dataset.by), calm.matches ? 'instant' : 'smooth')));
+    const from = slides.findIndex((li) => li.querySelector('a')!.dataset.slug === hash());
+    if (from > 0) go(from, 'instant');
+    zoomSet(el, set, signal);
+    zoomPhotos(set, signal);
+  }
+
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+  /** The big picture grows under the cursor (wheel, trackpad pinch, press and hold, + and - keys), and goes back to the
+      whole lab by itself as soon as the zooming stops. */
+  function zoomSet(el: HTMLElement, set: HTMLElement, signal: AbortSignal) {
+    const wide = set.querySelector<HTMLImageElement>('.wide')!, MAX = 3.5, REST = 1100, HOLD = 220;
+    const on = { signal }, at = { x: 0, y: 0, z: 1 }, to = { x: 0, y: 0, z: 1 };
+    let raf = 0, last = 0, rest = 0, hold = 0, held = false;
+    const big = () => wide.offsetWidth > 0;   // the vessels of a phone have their own zoom
+    const place = (e: { clientX: number; clientY: number }) => { to.x = e.clientX; to.y = e.clientY; };
+    const back = () => { to.z = 1; run(); };
+    const draw = (now: number) => {
+      const dt = Math.min(50, now - last), glide = to.z < at.z && to.z === 1 ? 260 : 90;
+      last = now;
+      if (held) to.z = Math.min(MAX, to.z * Math.exp(dt / 700));
+      const k = calm.matches ? 1 : 1 - Math.exp(-dt / glide);
+      for (const i of ['x', 'y', 'z'] as const) at[i] += (to[i] - at[i]) * k;
+      raf = 0;
+      if (to.z === 1 && at.z < 1.002) {
+        at.z = 1;
+        set.style.transform = '';
+        el.classList.remove('zoomed');
+        return;
+      }
+      // the point under the cursor stays where it is, so the picture never leaves the edges of the window
+      const r = el.getBoundingClientRect(), x = at.x - r.left - set.offsetLeft, y = at.y - r.top - set.offsetTop;
+      set.style.transform = `translate(${x * (1 - at.z)}px, ${y * (1 - at.z)}px) scale(${at.z})`;
+      set.style.setProperty('--z', String(at.z));
+      raf = requestAnimationFrame(draw);
+    };
+    const run = () => {
+      if (raf) return;
+      if (!el.classList.contains('zoomed')) {
+        if (to.z === 1) return;
+        Object.assign(at, { x: to.x, y: to.y });
+        el.classList.add('zoomed');
+        wide.sizes = '3840px';   // the sharpest file, only for those who zoom
+      }
+      last = performance.now();
+      raf = requestAnimationFrame(draw);
+    };
+    const grow = (by: number) => {
+      to.z = Math.min(MAX, Math.max(1, to.z * by));
+      clearTimeout(rest);
+      rest = window.setTimeout(back, REST);
+      run();
+    };
+    const release = () => { clearTimeout(hold); if (held) { held = false; back(); } };
+
+    el.addEventListener('wheel', (e) => {
+      const pinch = e.ctrlKey && Math.abs(e.deltaY) < 50;
+      if (!big() || (e.ctrlKey && !pinch)) return;   // Ctrl and the wheel: the zoom of the browser
+      e.preventDefault();
+      place(e);
+      grow(Math.exp(-e.deltaY * (e.deltaMode === 1 ? 33 : 1) * (pinch ? .012 : .0022)));
+    }, { signal, passive: false });
+    el.addEventListener('pointermove', place, on);
+    el.addEventListener('pointerdown', (e) => {
+      if (!big() || e.button !== 0) return;
+      place(e);
+      clearTimeout(hold);
+      hold = window.setTimeout(() => { clearTimeout(rest); held = true; to.z = Math.max(to.z, 1.25); run(); }, HOLD);
+    }, on);
+    let was = false;
+    addEventListener('pointerup', () => { was = held; release(); setTimeout(() => { was = false; }); }, on);
+    for (const n of ['pointercancel', 'blur']) addEventListener(n, release, on);
+    el.addEventListener('click', (e) => { if (was) e.preventDefault(); }, { signal, capture: true });   // letting go of the picture opens nothing
+    el.addEventListener('dragstart', (e) => { if (big()) e.preventDefault(); }, on);
+    addEventListener('keydown', (e) => {
+      const by = { '+': 1.5, '=': 1.5, '-': 1 / 1.5 }[e.key];
+      if (!by || !big() || e.ctrlKey || e.metaKey || e.altKey) return;
+      const r = (el.contains(document.activeElement) ? document.activeElement! : el).getBoundingClientRect();
+      if (at.z === 1) place({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+      grow(by);
+    }, on);
+    signal.addEventListener('abort', () => { cancelAnimationFrame(raf); clearTimeout(rest); clearTimeout(hold); });
+  }
+
+  /** On a touch screen, two fingers enlarge the vessel they touch. It goes back to its place when they leave. */
+  function zoomPhotos(set: HTMLElement, signal: AbortSignal) {
+    let img: HTMLImageElement | null = null, from = { d: 1, x: 0, y: 0 };
+    const two = ({ touches: [a, b] }: TouchEvent) => ({ d: Math.hypot(a!.clientX - b!.clientX, a!.clientY - b!.clientY), x: (a!.clientX + b!.clientX) / 2, y: (a!.clientY + b!.clientY) / 2 });
+    set.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 2) return;
+      from = two(e);
+      img = document.elementFromPoint(from.x, from.y)?.closest('a')?.querySelector('img') ?? null;
+      if (!img?.offsetWidth) { img = null; return; }
+      e.preventDefault();
+      const box = img.getBoundingClientRect();
+      img.style.transformOrigin = `${from.x - box.left}px ${from.y - box.top}px`;
+      img.sizes = '800px';
+      img.closest('li')!.classList.add('held');
+      set.classList.add('pinch');
+    }, { signal, passive: false });
+    set.addEventListener('touchmove', (e) => {
+      if (!img || e.touches.length !== 2) return;
+      e.preventDefault();
+      const n = two(e);
+      const x = n.x - from.x, y = n.y - from.y, z = Math.max(1, Math.min(3, n.d / from.d));
+      img.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
+    }, { signal, passive: false });
+    for (const n of ['touchend', 'touchcancel'] as const) set.addEventListener(n, () => {
+      if (!img) return;
+      const li = img.closest('li')!;
+      img.style.transform = '';
+      img = null;
+      set.classList.remove('pinch');
+      setTimeout(() => li.classList.remove('held'), 350);
+    }, { signal });
+  }
+
+  /** `asked`: chosen with the switch, now or on a past visit. The 3D then stays, even slow. */
+  async function show(to: View, { asked = false, failed = false } = {}) {
     if (to === view) return;
     stop();
     view = to;
     main.dataset.view = to;
     root.classList.toggle('lab-3d', to !== 'liste');
-    fail.hidden = !failed;
+    if (to === 'photos') root.classList.add('lab-light');   // the word "Photos" joins the switch
     buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.to === to)));
     if (to === 'liste') return;
 
@@ -146,20 +341,25 @@ const data = {
     }
     main.append(section);
     label();
-    // the graphics context can be taken away by the browser: the list takes over
-    section.querySelector('canvas')!.addEventListener('webglcontextlost', () => { if (!run.signal.aborted) show('liste', true); });
+    if (to === 'photos') {
+      section.querySelector<HTMLElement>('.why')!.hidden = !failed;
+      return startPhotos(section, run.signal);
+    }
+    // the graphics context can be taken away by the browser: the photos take over
+    section.querySelector('canvas')!.addEventListener('webglcontextlost', () => { if (!run.signal.aborted) show('photos', { failed: true }); });
     try {
       const { start } = to === 'bocaux' ? await import('../scripts/lab/bocaux/main.js') : await import('../scripts/lab/matiere/main.js');
       run.signal.throwIfAborted();
       const started: World = await start({
         root: section, files: data.files, images: data.images, from: hash(), signal: run.signal, tr,
         onMove: (slug: string) => { if (!run.signal.aborted) setHash(slug); },
+        onSlow: asked ? undefined : () => { if (!run.signal.aborted) show('photos', { failed: true }); },
       });
       if (!run.signal.aborted) world = started;
     } catch (e) {
       if (run.signal.aborted) return;   // another version was chosen while this one was loading
       console.warn(e);
-      show('liste', true);
+      show('photos', { failed: true });
     }
   }
 
@@ -168,7 +368,7 @@ const data = {
     try { localStorage.setItem(KEY, to); } catch {}
     if (to === 'liste') setHash('liste');
     else if (hash() === 'liste') setHash('');
-    show(to);
+    show(to, { asked: true });
   }));
   addEventListener('hashchange', () => (hash() === 'liste' ? show('liste') : world?.goTo(hash())));
   new MutationObserver(label).observe(root, { attributes: true, attributeFilter: ['data-lang'] });
@@ -181,6 +381,7 @@ const data = {
   // about 10 MB for Bocaux: never by surprise for a visitor who asked the browser to save data
   const thrifty = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
   if (hash() === 'liste' || ['sort', 'cat', 'stars'].some((k) => query.has(k))) show('liste');
-  else if (VIEWS.includes(saved as View)) show(saved as View);
+  else if (VIEWS.includes(saved as View)) show(saved as View, { asked: true });
+  else if (!smooth3d()) show('photos');
   else show(phone || thrifty ? 'matiere' : 'bocaux');
 </script>
