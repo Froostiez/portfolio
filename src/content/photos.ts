@@ -31,7 +31,6 @@ export const photos: Photo[] = [
   { file: 'p14', w: 2000, h: 1333, alt: { fr: "Coureurs dans un nuage de poussière", en: "Runners in a cloud of dust" } }, // _MG_9367 Copy Copy.JPG
   { file: 'p15', w: 1440, h: 960, alt: { fr: "Trois silhouettes au crépuscule", en: "Three silhouettes at dusk" } }, // IMG_20210926_213938_453.jpg
   { file: 'p16', w: 1500, h: 2000, alt: { fr: "Pause dans une vallée de montagne", en: "A break in a mountain valley" } }, // PXL_20260826_110159638.jpg
-  { file: 'p17', w: 2000, h: 1125, alt: { fr: "Portrait en noir et blanc", en: "Black and white portrait" } }, // IMG_20230212_224019~5.jpg
   { file: 'p18', w: 2000, h: 1333, alt: { fr: "Randonneur sur un versant ensoleillé", en: "Hiker on a sunlit slope" } }, // _MG_6450~2.JPG
   { file: 'p19', w: 1086, h: 724, alt: { fr: "Toits de la ville au coucher du soleil", en: "City rooftops at sunset" } }, // UNADJUSTEDNONRAW_thumb_4e9~2.jpg
   { file: 'p20', w: 1333, h: 2000, alt: { fr: "Deux randonneurs face à la forêt", en: "Two hikers facing the forest" } }, // _MG_6127.JPG
