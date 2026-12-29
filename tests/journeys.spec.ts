@@ -87,12 +87,18 @@ test('the lab opens in 3D, and the switch changes version and stops the previous
   // the tests have no graphics card: as a visitor who chose the 3D on a past visit
   await page.addInitScript((v) => { if (!localStorage.getItem('lab-version')) localStorage.setItem('lab-version', v); }, first!);
   await page.goto('./lab/#foret');
+  await expect(page.locator('[data-to="photos"]')).toBeVisible();
   await expect(page.locator(`.world.${first}.ready`)).toBeVisible({ timeout: 90_000 });
   if (isMobile) expect(heavy, 'the jars are not downloaded on a phone').toEqual([]);
   await page.locator(`[data-to="${second}"]`).click();
   await expect(page.locator('.world')).toHaveCount(1);
   await expect(page.locator(`.world.${second}.ready`)).toBeVisible({ timeout: 90_000 });
   await expect(page).toHaveURL(/#foret$/);   // same experiment in the other version
+  // the photos are offered on every device, and stop the 3D
+  await page.locator('[data-to="photos"]').click();
+  await expect(page.locator('.world')).toHaveCount(1);
+  await expect(page.locator('.photos')).toBeVisible();
+  await expect(page.locator('.photos .why')).toBeHidden();
   await page.locator('[data-to="liste"]').click();
   await expect(page.locator('.world')).toHaveCount(0);
   await expect(page.locator('.lab-grid')).toBeVisible();
