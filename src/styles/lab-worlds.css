@@ -32,8 +32,6 @@ body:has(> main.lab[data-view='liste']) { padding-bottom: 64px; }
 @media (max-width: 820px), (max-aspect-ratio: 1/1) { .lab-switch { right: calc(100% - 100vw + 18px); bottom: max(8px, env(safe-area-inset-bottom)); } }
 @media (max-width: 370px) { .lab-switch { gap: 10px; } .lab-switch button { letter-spacing: 0; } }
 html.lab-3d main:has(> .world.dive) .lab-switch { opacity: 0; visibility: hidden; }
-.lab-switch .light { display: none; }
-html.lab-light .lab-switch .light { display: block; }
 
 .world {
   position: fixed; inset: 0; z-index: 1; overflow: hidden; color: var(--ink); line-height: 1.5; user-select: none; -webkit-user-select: none;
@@ -72,7 +70,7 @@ html.lab-light .lab-switch .light { display: block; }
   & .cat { margin: 0 0 16px; color: var(--mut); min-height: 1.5em; }
   &.in0 .name, &.in0 .cat, &.in0 .next, &:not(.in0) .first { display: none; }
 
-  & .ticks { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; padding: 0 calc(var(--edge) + 230px) 0 var(--edge); }
+  & .ticks { position: absolute; left: 0; right: 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; padding: 0 calc(var(--edge) + 300px) 0 var(--edge); }
   & .ticks button { all: unset; flex: 1 1 0; max-width: 62px; height: 44px; position: relative; cursor: pointer; }
   & .ticks button::before { content: ''; position: absolute; left: 2px; right: 2px; top: 21px; height: 2px; border-radius: 2px; background: #f7e6dc; opacity: .34; transition: opacity .3s, transform .3s; }
   & .ticks button:hover::before { opacity: .8; }

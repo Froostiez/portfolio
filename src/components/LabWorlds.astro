@@ -1,11 +1,10 @@
 ---
-// The two 3D versions of the Lab page, the photos that replace them on a slow device, and the switch between them and the list.
+// The two 3D versions of the Lab page, the photos as a lighter choice, and the switch between them and the list.
 // Bocaux (jars): an abandoned lab where each vessel holds an experiment, first choice on a computer.
 // Matière (matter): one cloud of grains that becomes each experiment, first choice on a phone.
 // Only the chosen version is downloaded and running; leaving it stops it and frees its memory.
-// Photos: still pictures of the jars, for a device without a graphics card or too slow for the 3D.
+// Photos: still pictures of the jars. Anyone can choose them; a device without a graphics card or too slow for the 3D gets them by itself.
 //   Computer: one picture of the whole lab, each vessel opens its experiment. Phone: one photo per vessel, two pages.
-//   The word "Photos" joins the switch only on these devices; the two 3D versions can still be asked for.
 // The list (cards, filters, cylinder) stays one press away.
 import '../styles/lab-worlds.css';
 import { categories, experiments } from '../content/experiments';
@@ -26,7 +25,7 @@ const shots = data.items.filter((i) => spots[i.slug]);
 const photo = (name: string) => url(`/scenes/photos/${name}.webp`);
 ---
 <div class="lab-switch" role="group" aria-label="Version de la page / Page version">
-  <button type="button" class="light" data-to="photos" aria-pressed="false">Photos</button>
+  <button type="button" data-to="photos" aria-pressed="false">Photos</button>
   <button type="button" data-to="bocaux" aria-pressed="false"><span data-l="fr">Bocaux</span><span data-l="en">Jars</span></button>
   <button type="button" data-to="matiere" aria-pressed="false"><span data-l="fr">Matière</span><span data-l="en">Matter</span></button>
   <button type="button" data-to="liste" aria-pressed="false"><span data-l="fr">Liste</span><span data-l="en">List</span></button>
@@ -323,7 +322,6 @@ const photo = (name: string) => url(`/scenes/photos/${name}.webp`);
     view = to;
     main.dataset.view = to;
     root.classList.toggle('lab-3d', to !== 'liste');
-    if (to === 'photos') root.classList.add('lab-light');   // the word "Photos" joins the switch
     buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.to === to)));
     if (to === 'liste') return;
 
