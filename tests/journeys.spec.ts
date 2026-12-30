@@ -32,6 +32,16 @@ test('phone menu opens, closes with Escape and leads to a page', async ({ page, 
   await expect(page).toHaveURL(/\/about\/?$/);
 });
 
+test('Escape closes the phone menu even before its opening starts', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the menu button only exists on phones');
+  await page.goto('./');
+  // both in the same task, before the browser draws: what a slow device sometimes does
+  await page.locator('.nav .burger').evaluate((b: HTMLButtonElement) => { b.click(); dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+  await expect(page.locator('#mobile-menu')).toBeHidden();
+  await page.locator('.nav .burger').click();
+  await expect(page.locator('#mobile-menu')).toBeVisible();
+});
+
 test('every project card is shown and a demo video opens and closes', async ({ page }) => {
   await page.goto('./projects/');
   expect(await page.locator('.card.project').count()).toBeGreaterThanOrEqual(8);
