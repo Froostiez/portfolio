@@ -60,17 +60,19 @@ const links = [
   const burger = document.querySelector<HTMLButtonElement>('.nav .burger');
   const sheet = document.getElementById('mobile-menu');
   if (burger && sheet) {
+    // the button knows at once; the class "on" comes one frame later, for the animation
+    const isOpen = () => burger.getAttribute('aria-expanded') === 'true';
     const set = (open: boolean) => {
       burger.setAttribute('aria-expanded', String(open));
       document.documentElement.classList.toggle('menu-open', open);
       // keyboard and screen readers stay in the menu while it covers the page
       document.querySelectorAll<HTMLElement>('body > :not(header, script, dialog)').forEach((el) => { el.inert = open; });
-      if (open) { sheet.hidden = false; requestAnimationFrame(() => sheet.classList.add('on')); }
-      else { sheet.classList.remove('on'); setTimeout(() => { if (!sheet.classList.contains('on')) sheet.hidden = true; }, 250); }
+      if (open) { sheet.hidden = false; requestAnimationFrame(() => { if (isOpen()) sheet.classList.add('on'); }); }
+      else { sheet.classList.remove('on'); setTimeout(() => { if (!isOpen()) sheet.hidden = true; }, 250); }
     };
-    burger.addEventListener('click', () => set(burger.getAttribute('aria-expanded') !== 'true'));
+    burger.addEventListener('click', () => set(!isOpen()));
     sheet.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a')) set(false); });
-    addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.classList.contains('on')) { set(false); burger.focus(); } });
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen()) { set(false); burger.focus(); } });
     matchMedia('(min-width: 821px)').addEventListener('change', (m) => { if (m.matches) set(false); });
     // retour arrière (bfcache) : menu fermé
     addEventListener('pageshow', () => set(false));
